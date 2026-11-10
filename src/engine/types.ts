@@ -1,0 +1,40 @@
+import { Video, WatchHistoryItem, Category } from '../types';
+
+export interface UserInterestProfile {
+  accountId: string; // 'guest' or Google User ID
+  categoryWeights: Record<string, number>; // e.g. { Cinema: 1.5, Technology: 0.8 }
+  channelAffinity: Record<string, number>; // channelId -> affinity weight
+  watchedVideoIds: Set<string>;
+  savedVideoIds: Set<string>;
+  subscribedChannelIds: Set<string>;
+  notInterestedVideoIds: Set<string>;
+  hiddenChannelIds: Set<string>;
+  boostedKeywords: Set<string>;
+  lastUpdated: number;
+}
+
+export interface RecommendationFeedback {
+  notInterestedVideos: string[]; // video IDs
+  hiddenChannels: string[]; // channel IDs
+  boostedKeywords: string[]; // keywords / topics
+  moreLikeThisVideos: string[]; // video IDs
+}
+
+export interface ScoredVideo {
+  video: Video;
+  score: number;
+  reasons: string[];
+}
+
+export interface RecommendationSections {
+  forYou: Video[];
+  fromSubscriptions: Video[];
+  discoverNew: Video[];
+  continueWatching: WatchHistoryItem[];
+  exploreTopics: {
+    category: Category;
+    videos: Video[];
+  }[];
+}
+
+export type FeedbackAction = 'not_interested' | 'more_like_this' | 'hide_channel';

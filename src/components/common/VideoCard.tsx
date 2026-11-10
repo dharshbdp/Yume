@@ -1,9 +1,10 @@
-import React from 'react';
-import { Bookmark, Play, Check, Trash2 } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Bookmark, Play, Check, Trash2, MoreVertical, Sparkles, EyeOff, Ban } from 'lucide-react';
 import { Video, WatchHistoryItem } from '../../types';
 import { formatPublishedDate } from '../../api/youtube';
 import { useStorage } from '../../context/StorageContext';
 import { usePlayer } from '../../context/PlayerContext';
+import { useRecommendations } from '../../context/RecommendationContext';
 import { triggerHaptic } from '../../utils/haptics';
 
 interface VideoCardProps {
@@ -12,6 +13,7 @@ interface VideoCardProps {
   onShowToast?: (message: string) => void;
   onRemove?: () => void;
   removeLabel?: string;
+  showFeedbackMenu?: boolean;
 }
 
 export const VideoCard: React.FC<VideoCardProps> = ({
@@ -20,21 +22,47 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   onShowToast,
   onRemove,
   removeLabel,
+  showFeedbackMenu = true,
 }) => {
   const { playVideo } = usePlayer();
   const { isSaved, toggleSaveVideo } = useStorage();
+  const { provideFeedback } = useRecommendations();
+
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const saved = isSaved(video.id);
   const historyItem = video as WatchHistoryItem;
   const hasProgress = typeof historyItem.progress === 'number' && historyItem.progress > 5;
 
+  // Click outside to close feedback popover
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [isMenuOpen]);
+
   const handleCardClick = () => {
+    if (isMenuOpen) {
+      setIsMenuOpen(false);
+      return;
+    }
     triggerHaptic('light');
     playVideo(video, historyItem.progress);
   };
 
   const handleBookmarkClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    setIsMenuOpen(false);
     triggerHaptic('light');
     const nowSaved = toggleSaveVideo(video);
     if (onShowToast) {
@@ -44,8 +72,39 @@ export const VideoCard: React.FC<VideoCardProps> = ({
 
   const handleRemoveClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    setIsMenuOpen(false);
     triggerHaptic('light');
     onRemove?.();
+  };
+
+  const handleMenuToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerHaptic('selection');
+    setIsMenuOpen((prev) => !prev);
+  };
+
+  const handleMoreLikeThis = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsMenuOpen(false);
+    triggerHaptic('selection');
+    provideFeedback('more_like_this', video);
+    onShowToast?.('Tuned feed: More like this topic');
+  };
+
+  const handleNotInterested = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsMenuOpen(false);
+    triggerHaptic('medium');
+    provideFeedback('not_interested', video);
+    onShowToast?.("Marked as 'Not interested'");
+  };
+
+  const handleHideChannel = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsMenuOpen(false);
+    triggerHaptic('medium');
+    provideFeedback('hide_channel', video);
+    onShowToast?.(`Hidden channel: ${video.channelTitle}`);
   };
 
   const relativeDate = formatPublishedDate(video.publishedAt);
@@ -106,6 +165,54 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             <Trash2 className="w-4 h-4" />
           </button>
         )}
+
+        {/* Feedback button for compact list */}
+        {!onRemove && showFeedbackMenu && (
+          <div className="relative shrink-0">
+            <button
+              onClick={handleMenuToggle}
+              aria-label="Recommendation options"
+              title="Recommendation options"
+              className="p-1.5 rounded-full text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929] transition-colors"
+            >
+              <MoreVertical className="w-3.5 h-3.5" />
+            </button>
+            {isMenuOpen && (
+              <div
+                ref={menuRef}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-8 right-0 w-48 bg-[#222222] border border-[#333333] rounded-[12px] shadow-2xl py-1.5 z-40 text-left backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+              >
+                <button
+                  type="button"
+                  onClick={handleMoreLikeThis}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-xs text-[#F2F2F2] hover:bg-[#292929] hover:text-[#FF5F1F] transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                  <span>More like this</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNotInterested}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-xs text-[#F2F2F2] hover:bg-[#292929] transition-colors"
+                >
+                  <EyeOff className="w-3.5 h-3.5 text-[#A0A0A0] shrink-0" />
+                  <span>Not interested</span>
+                </button>
+                {video.channelId && (
+                  <button
+                    type="button"
+                    onClick={handleHideChannel}
+                    className="w-full px-3 py-1.5 flex items-center gap-2 text-xs text-rose-400 hover:bg-[#292929] transition-colors"
+                  >
+                    <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span className="truncate">Hide channel</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -152,7 +259,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           </div>
         )}
 
-        {/* Action Top Right (Bookmark or Remove) */}
+        {/* Action Top Right (Bookmark, Feedback Menu or Remove) */}
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 pointer-events-auto">
           {onRemove ? (
             <button
@@ -164,17 +271,82 @@ export const VideoCard: React.FC<VideoCardProps> = ({
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <button
-              onClick={handleBookmarkClick}
-              aria-label={saved ? 'Remove from saved' : 'Save video'}
-              className={`p-2 rounded-full backdrop-blur-md transition-all duration-200 ${
-                saved
-                  ? 'bg-[#FF5F1F] text-white shadow-md'
-                  : 'bg-[#191919]/70 text-[#F2F2F2] hover:bg-[#191919] opacity-80 group-hover:opacity-100'
-              }`}
-            >
-              {saved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Bookmark className="w-3.5 h-3.5" />}
-            </button>
+            <>
+              {/* Feedback Popover Menu */}
+              {showFeedbackMenu && (
+                <div className="relative">
+                  <button
+                    onClick={handleMenuToggle}
+                    aria-label="Recommendation options"
+                    title="Recommendation options"
+                    className="p-2 rounded-full backdrop-blur-md bg-[#191919]/70 text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#191919] transition-all opacity-80 group-hover:opacity-100"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </button>
+
+                  {isMenuOpen && (
+                    <div
+                      ref={menuRef}
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-10 right-0 w-52 bg-[#222222] border border-[#333333] rounded-[14px] shadow-2xl py-1.5 z-40 text-left backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+                    >
+                      <button
+                        type="button"
+                        onClick={handleMoreLikeThis}
+                        className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-[#F2F2F2] hover:bg-[#292929] hover:text-[#FF5F1F] transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                        <div className="flex flex-col text-left">
+                          <span className="font-medium">More like this</span>
+                          <span className="text-[10px] text-[#A0A0A0]">Tune feed to this topic</span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleNotInterested}
+                        className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-[#F2F2F2] hover:bg-[#292929] transition-colors"
+                      >
+                        <EyeOff className="w-3.5 h-3.5 text-[#A0A0A0] shrink-0" />
+                        <div className="flex flex-col text-left">
+                          <span className="font-medium">Not interested</span>
+                          <span className="text-[10px] text-[#A0A0A0]">Remove from recommendations</span>
+                        </div>
+                      </button>
+
+                      {video.channelId && (
+                        <button
+                          type="button"
+                          onClick={handleHideChannel}
+                          className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-rose-400 hover:bg-[#292929] transition-colors"
+                        >
+                          <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <div className="flex flex-col text-left truncate">
+                            <span className="font-medium">Hide channel</span>
+                            <span className="text-[10px] text-[#A0A0A0] truncate max-w-[130px]">
+                              Don't recommend {video.channelTitle}
+                            </span>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Bookmark Button */}
+              <button
+                onClick={handleBookmarkClick}
+                aria-label={saved ? 'Remove from saved' : 'Save video'}
+                className={`p-2 rounded-full backdrop-blur-md transition-all duration-200 ${
+                  saved
+                    ? 'bg-[#FF5F1F] text-white shadow-md'
+                    : 'bg-[#191919]/70 text-[#F2F2F2] hover:bg-[#191919] opacity-80 group-hover:opacity-100'
+                }`}
+              >
+                {saved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Bookmark className="w-3.5 h-3.5" />}
+              </button>
+            </>
           )}
         </div>
       </div>

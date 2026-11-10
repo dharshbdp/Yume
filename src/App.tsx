@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { StorageProvider } from './context/StorageContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { AuthProvider } from './context/AuthContext';
+import { RecommendationProvider } from './context/RecommendationContext';
 import { Header } from './components/common/Header';
 import { BottomNav } from './components/common/BottomNav';
 import { ApiKeyModal } from './components/common/ApiKeyModal';
@@ -75,69 +76,71 @@ const AppContent: React.FC = () => {
 
   return (
     <AuthProvider onAuthToast={showToast}>
-      <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
-        {/* Top Header */}
-        <Header
-          currentScreen={currentScreen}
-          onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-          onOpenAccountModal={() => setIsAccountModalOpen(true)}
-          onSelectScreen={(screen) => setCurrentScreen(screen)}
-          installPrompt={installPrompt}
-          onInstallApp={handleInstallApp}
-        />
+      <RecommendationProvider>
+        <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
+          {/* Top Header */}
+          <Header
+            currentScreen={currentScreen}
+            onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+            onOpenAccountModal={() => setIsAccountModalOpen(true)}
+            onSelectScreen={(screen) => setCurrentScreen(screen)}
+            installPrompt={installPrompt}
+            onInstallApp={handleInstallApp}
+          />
 
-        {/* Screen Views */}
-        <main className="flex-1 w-full">
-          {currentScreen === 'home' && (
-            <HomeScreen key={keyVersion} onShowToast={showToast} />
-          )}
-          {currentScreen === 'subscriptions' && (
-            <SubscriptionsScreen
-              onSelectScreen={(screen) => setCurrentScreen(screen)}
-              onShowToast={showToast}
-            />
-          )}
-          {currentScreen === 'search' && (
-            <SearchScreen key={keyVersion} onShowToast={showToast} />
-          )}
-          {currentScreen === 'library' && (
-            <LibraryScreen
-              onSelectScreen={(screen) => setCurrentScreen(screen)}
-              onShowToast={showToast}
-            />
-          )}
-        </main>
+          {/* Screen Views */}
+          <main className="flex-1 w-full">
+            {currentScreen === 'home' && (
+              <HomeScreen key={keyVersion} onShowToast={showToast} />
+            )}
+            {currentScreen === 'subscriptions' && (
+              <SubscriptionsScreen
+                onSelectScreen={(screen) => setCurrentScreen(screen)}
+                onShowToast={showToast}
+              />
+            )}
+            {currentScreen === 'search' && (
+              <SearchScreen key={keyVersion} onShowToast={showToast} />
+            )}
+            {currentScreen === 'library' && (
+              <LibraryScreen
+                onSelectScreen={(screen) => setCurrentScreen(screen)}
+                onShowToast={showToast}
+              />
+            )}
+          </main>
 
-        {/* Floating MiniPlayer when video is active but player sheet is minimized */}
-        <MiniPlayer />
+          {/* Floating MiniPlayer when video is active but player sheet is minimized */}
+          <MiniPlayer />
 
-        {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
-        <PlayerSheet onShowToast={showToast} />
+          {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
+          <PlayerSheet onShowToast={showToast} />
 
-        {/* Bottom Navigation */}
-        <BottomNav
-          currentScreen={currentScreen}
-          onSelectScreen={(screen) => {
-            setCurrentScreen(screen);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
+          {/* Bottom Navigation */}
+          <BottomNav
+            currentScreen={currentScreen}
+            onSelectScreen={(screen) => {
+              setCurrentScreen(screen);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
 
-        {/* Modals & Toasts */}
-        <ApiKeyModal
-          isOpen={isApiKeyModalOpen}
-          onClose={() => setIsApiKeyModalOpen(false)}
-          onKeyUpdated={handleKeyUpdated}
-        />
+          {/* Modals & Toasts */}
+          <ApiKeyModal
+            isOpen={isApiKeyModalOpen}
+            onClose={() => setIsApiKeyModalOpen(false)}
+            onKeyUpdated={handleKeyUpdated}
+          />
 
-        <AccountModal
-          isOpen={isAccountModalOpen}
-          onClose={() => setIsAccountModalOpen(false)}
-          onShowToast={showToast}
-        />
+          <AccountModal
+            isOpen={isAccountModalOpen}
+            onClose={() => setIsAccountModalOpen(false)}
+            onShowToast={showToast}
+          />
 
-        <Toast message={toastMessage} onClear={() => setToastMessage(null)} />
-      </div>
+          <Toast message={toastMessage} onClear={() => setToastMessage(null)} />
+        </div>
+      </RecommendationProvider>
     </AuthProvider>
   );
 };

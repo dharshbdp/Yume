@@ -529,3 +529,4 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
     </div>
   );
 };
+

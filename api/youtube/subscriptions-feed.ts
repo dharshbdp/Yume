@@ -149,3 +149,4 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     res.end(JSON.stringify({ error: 'fetch_failed', message: err?.message || 'Failed to fetch subscriptions feed' }));
   }
 }
+

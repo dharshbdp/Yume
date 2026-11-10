@@ -1,0 +1,147 @@
+import { Video, WatchHistoryItem, Category } from '../types';
+import { RecommendationSections, UserInterestProfile } from './types';
+import { filterAndDeduplicate } from './dedup';
+import { rankVideos } from './scorer';
+import {
+  gatherCategoryPools,
+  fetchSubscribedUploads,
+  fetchDiscoverNewCandidates,
+  fetchCategoryCandidates,
+} from './discoveryEngine';
+
+export interface GenerateFeedParams {
+  profile: UserInterestProfile;
+  history: WatchHistoryItem[];
+  savedVideos: Video[];
+  isAuthenticated: boolean;
+  forceRefresh?: boolean;
+}
+
+export async function generateRecommendationFeed(
+  params: GenerateFeedParams
+): Promise<RecommendationSections> {
+  const { profile, history, isAuthenticated, forceRefresh = false } = params;
+
+  // Running set to guarantee zero cross-shelf duplicate videos
+  const seenIds = new Set<string>();
+
+  // 1. SECTION 4: Continue Watching (in-progress items)
+  // We process this first so in-progress videos aren't duplicated in other shelves
+  const inProgressItems = history
+    .filter((item) => typeof item.progress === 'number' && item.progress > 5)
+    .filter((item) => !profile.notInterestedVideoIds.has(item.id))
+    .filter((item) => !item.channelId || !profile.hiddenChannelIds.has(item.channelId))
+    .slice(0, 8);
+
+  for (const item of inProgressItems) {
+    seenIds.add(item.id);
+  }
+
+  // 2. Fetch subscription uploads & category pools in parallel
+  // Identify top 3 user categories by weight
+  const sortedCategories = (Object.keys(profile.categoryWeights) as Category[])
+    .filter((c) => c !== 'All')
+    .sort((a, b) => (profile.categoryWeights[b] || 1) - (profile.categoryWeights[a] || 1));
+
+  const topCategories = sortedCategories.slice(0, 3);
+  const primaryCategory = topCategories[0] || 'Design';
+
+  const [subscribedUploads, categoryPools, discoverPool, generalAllPool] = await Promise.all([
+    fetchSubscribedUploads(isAuthenticated),
+    gatherCategoryPools(topCategories, forceRefresh),
+    fetchDiscoverNewCandidates(topCategories),
+    fetchCategoryCandidates('All', forceRefresh),
+  ]);
+
+  // 3. SECTION 2: From Your Subscriptions
+  let fromSubscriptionsVideos: Video[] = [];
+  if (subscribedUploads.length > 0) {
+    const { videos, updatedSeenIds } = filterAndDeduplicate(subscribedUploads, {
+      maxPerChannel: 2,
+      seenIds,
+    });
+    fromSubscriptionsVideos = videos.slice(0, 8);
+    // updatedSeenIds already updated seenIds
+  } else {
+    // If guest or no subscriptions, provide an editorial "Creator Spotlight" from primary category
+    const spotlightCandidates = (categoryPools[primaryCategory] || generalAllPool || [])
+      .filter((v) => !profile.notInterestedVideoIds.has(v.id))
+      .filter((v) => !v.channelId || !profile.hiddenChannelIds.has(v.channelId));
+
+    const { videos } = filterAndDeduplicate(spotlightCandidates, {
+      maxPerChannel: 1,
+      seenIds,
+    });
+    fromSubscriptionsVideos = videos.slice(0, 6);
+  }
+
+  // 4. SECTION 1: For You (Personalized Top Affinity)
+  // Gather broad candidate pool: all top categories + general all
+  const forYouCandidates: Video[] = [];
+  for (const list of Object.values(categoryPools)) {
+    forYouCandidates.push(...list);
+  }
+  forYouCandidates.push(...generalAllPool);
+
+  // Score candidate pool based on multi-factor interest profile
+  const scoredForYou = rankVideos(forYouCandidates, profile);
+
+  // Filter and deduplicate with creator diversity limit (max 2 per creator)
+  const { videos: forYouVideos } = filterAndDeduplicate(
+    scoredForYou.map((s) => s.video),
+    {
+      maxPerChannel: 2,
+      seenIds,
+    }
+  );
+
+  // 5. SECTION 3: Discover Something New (Independent & unexpected gems)
+  // Prioritize novel categories outside top user categories, max 1 per channel
+  const discoverCandidates = discoverPool.filter(
+    (v) =>
+      !profile.notInterestedVideoIds.has(v.id) &&
+      (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
+  );
+
+  const { videos: discoverNewVideos } = filterAndDeduplicate(discoverCandidates, {
+    maxPerChannel: 1, // Strict 1 per creator for maximum perspective diversity
+    seenIds,
+  });
+
+  // 6. SECTION 5: Explore Topics
+  // Create 2 curated topic shelves from distinct categories
+  const exploreShelves: { category: Category; videos: Video[] }[] = [];
+  const topicChoices: Category[] = [
+    topCategories[1] || 'Cinema',
+    topCategories[2] || 'Architecture',
+  ];
+
+  for (const cat of topicChoices) {
+    const catCandidates = categoryPools[cat] || (await fetchCategoryCandidates(cat, forceRefresh));
+    const validCandidates = catCandidates.filter(
+      (v) =>
+        !profile.notInterestedVideoIds.has(v.id) &&
+        (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
+    );
+
+    const { videos: shelfVideos } = filterAndDeduplicate(validCandidates, {
+      maxPerChannel: 2,
+      seenIds,
+    });
+
+    if (shelfVideos.length > 0) {
+      exploreShelves.push({
+        category: cat,
+        videos: shelfVideos.slice(0, 6),
+      });
+    }
+  }
+
+  return {
+    forYou: forYouVideos.slice(0, 10),
+    fromSubscriptions: fromSubscriptionsVideos,
+    discoverNew: discoverNewVideos.slice(0, 6),
+    continueWatching: inProgressItems,
+    exploreTopics: exploreShelves,
+  };
+}

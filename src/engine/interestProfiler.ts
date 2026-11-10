@@ -1,0 +1,123 @@
+import { UserInterestProfile, RecommendationFeedback } from './types';
+import { Video, WatchHistoryItem, Category } from '../types';
+
+export const CATEGORY_KEYWORDS: Record<Category, string[]> = {
+  All: [],
+  Design: ['design', 'typography', 'branding', 'minimalism', 'ui', 'ux', 'graphic', 'aesthetic', 'layout', 'bauhaus'],
+  Cinema: ['cinema', 'film', 'movie', 'cinematography', 'director', 'scene', 'analysis', 'screenplay', 'actor', 'hollywood', 'shot'],
+  Architecture: ['architecture', 'building', 'structure', 'interior', 'architect', 'concrete', 'brutalism', 'urban', 'modernist', 'facade'],
+  Technology: ['technology', 'software', 'hardware', 'code', 'ai', 'computer', 'apple', 'linux', 'engineering', 'future', 'developer'],
+  Music: ['music', 'synth', 'ambient', 'piano', 'soundtrack', 'lofi', 'composer', 'audio', 'sound design', 'acoustic'],
+  Documentary: ['documentary', 'essay', 'nature', 'wildlife', 'expedition', 'history', 'investigation', 'human', 'planet', 'culture'],
+  Philosophy: ['philosophy', 'stoicism', 'nietzsche', 'existentialism', 'ethics', 'mind', 'thought', 'logic', 'meaning', 'wisdom'],
+  Photography: ['photography', 'camera', 'lens', '35mm', 'composition', 'exposure', 'portrait', 'film photography', 'leica', 'lighting'],
+};
+
+export function inferCategoryFromText(text: string): Category | null {
+  const normalized = text.toLowerCase();
+  let bestCategory: Category | null = null;
+  let maxMatches = 0;
+
+  for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+    if (cat === 'All') continue;
+    let matches = 0;
+    for (const kw of keywords) {
+      if (normalized.includes(kw)) {
+        matches += 1;
+      }
+    }
+    if (matches > maxMatches) {
+      maxMatches = matches;
+      bestCategory = cat as Category;
+    }
+  }
+
+  return bestCategory;
+}
+
+export function buildUserProfile(params: {
+  accountId?: string | null;
+  history: WatchHistoryItem[];
+  savedVideos: Video[];
+  subscribedChannelIds?: string[];
+  feedback: RecommendationFeedback;
+}): UserInterestProfile {
+  const {
+    accountId = 'guest',
+    history = [],
+    savedVideos = [],
+    subscribedChannelIds = [],
+    feedback,
+  } = params;
+
+  const categoryScores: Record<string, number> = {
+    Design: 1.0,
+    Cinema: 1.0,
+    Architecture: 1.0,
+    Technology: 1.0,
+    Music: 1.0,
+    Documentary: 1.0,
+    Philosophy: 1.0,
+    Photography: 1.0,
+  };
+
+  const channelAffinity: Record<string, number> = {};
+  const watchedVideoIds = new Set<string>();
+  const savedVideoIds = new Set<string>();
+  const subscribedSet = new Set<string>(subscribedChannelIds);
+
+  // 1. Analyze Subscriptions (+3.0 per channel)
+  for (const channelId of subscribedChannelIds) {
+    channelAffinity[channelId] = (channelAffinity[channelId] || 0) + 3.0;
+  }
+
+  // 2. Analyze Saved / Bookmarked Videos (+2.0 per video)
+  for (const video of savedVideos) {
+    savedVideoIds.add(video.id);
+    if (video.channelId) {
+      channelAffinity[video.channelId] = (channelAffinity[video.channelId] || 0) + 2.0;
+    }
+    const detected = inferCategoryFromText(`${video.title} ${video.description || ''}`);
+    if (detected && detected !== 'All') {
+      categoryScores[detected] = (categoryScores[detected] || 1.0) + 1.5;
+    }
+  }
+
+  // 3. Analyze Watch History (Recent items have higher decay factor)
+  const now = Date.now();
+  history.forEach((item, index) => {
+    watchedVideoIds.add(item.id);
+    if (item.channelId) {
+      // Recency weight: top 5 recent watch events get 1.5 multiplier
+      const recencyMultiplier = index < 5 ? 1.5 : index < 15 ? 1.0 : 0.6;
+      channelAffinity[item.channelId] = (channelAffinity[item.channelId] || 0) + (1.0 * recencyMultiplier);
+    }
+
+    const detected = inferCategoryFromText(`${item.title} ${item.description || ''}`);
+    if (detected && detected !== 'All') {
+      const recencyWeight = Math.max(0.3, 1.0 - ((now - item.watchedAt) / (1000 * 60 * 60 * 24 * 30))); // 30-day decay
+      categoryScores[detected] = (categoryScores[detected] || 1.0) + (1.2 * recencyWeight);
+    }
+  });
+
+  // 4. Incorporate user feedback boosts
+  for (const kw of feedback.boostedKeywords) {
+    const detected = inferCategoryFromText(kw);
+    if (detected && detected !== 'All') {
+      categoryScores[detected] = (categoryScores[detected] || 1.0) + 2.0;
+    }
+  }
+
+  return {
+    accountId: accountId || 'guest',
+    categoryWeights: categoryScores,
+    channelAffinity,
+    watchedVideoIds,
+    savedVideoIds,
+    subscribedChannelIds: subscribedSet,
+    notInterestedVideoIds: new Set(feedback.notInterestedVideos),
+    hiddenChannelIds: new Set(feedback.hiddenChannels),
+    boostedKeywords: new Set(feedback.boostedKeywords),
+    lastUpdated: Date.now(),
+  };
+}
