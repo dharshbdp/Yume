@@ -19,11 +19,18 @@ A standalone, mobile-first YouTube web client with a cinematic editorial aesthet
   - Synchronized `navigator.mediaSession` for lock-screen controls and notification drawer playback controls.
 
 - **Main Screens:**
-  1. **Home Feed:** Editorial discovery feed with horizontally scrollable category filters (*Design, Cinema, Architecture, Technology, Music, Documentary, Philosophy, Photography*), touch pull-to-refresh, infinite scroll, and refresh controls.
-  2. **Search:** Dedicated search screen with recent query history, curated suggestions, mobile-friendly bottom sheet for sort filters (*Relevance, Upload date, View count*), and instant search.
-  3. **Video Player:** Integrated official YouTube IFrame Player API with responsive 16:9 view, expandable descriptions, share actions, and related videos with autoplay queue.
-  4. **Floating MiniPlayer:** Keeps media playing continuously while you browse through Home, Search, or Library.
-  5. **Library:** Recently watched highlight section, full watch history, and saved bookmarks with individual video removal and clear history confirmation.
+  1. **Home Feed:** Personalized editorial discovery engine structured into 5 curated shelves (*For You, From Your Subscriptions, Discover Something New, Continue Watching, Explore Topics*), with multi-factor affinity scoring, cross-shelf deduplication, creator diversity limits, and instant recommendation feedback (*More like this, Not interested, Hide channel*).
+  2. **Subscriptions:** Dedicated subscriptions hub featuring a channel avatar strip, full subscribed channels directory, client-side search/filter, and aggregated reverse-chronological latest uploads feed.
+  3. **Search:** Dedicated search screen with recent query history, curated suggestions, mobile-friendly bottom sheet for sort filters (*Relevance, Upload date, View count*), and instant search.
+  4. **Video Player:** Integrated official YouTube IFrame Player API with responsive 16:9 view, expandable descriptions, share actions, and related videos with autoplay queue.
+  5. **Floating MiniPlayer:** Keeps media playing continuously while you browse through Home, Subscriptions, Search, or Library.
+  6. **Library:** Recently watched highlight section, full watch history, saved bookmarks, liked videos, and user playlists with individual video removal and clear history confirmation.
+
+- **Google Multi-Account OAuth & YouTube Integration:**
+  - Secure PKCE Authorization Code flow via Vercel Serverless Functions / Vite middleware.
+  - Multi-account session management in encrypted `HttpOnly` AES-256-GCM cookies.
+  - Smooth account switching and one-click disconnect without losing session state.
+  - Complete account isolation for recommendations, feedback, history, and playlists.
 
 - **Hybrid API & Curated Fallback:**
   - Out of the box, Yume launches with a high-definition editorial catalog (no API key required).
