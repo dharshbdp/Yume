@@ -24,6 +24,7 @@ import {
 } from '../engine';
 import { useAuth } from './AuthContext';
 import { useStorage } from './StorageContext';
+import { fetchMySubscriptions } from '../api/youtubeAuthenticated';
 
 interface RecommendationContextType {
   feed: RecommendationSections | null;
@@ -31,6 +32,7 @@ interface RecommendationContextType {
   isRefreshing: boolean;
   error: string | null;
   feedback: RecommendationFeedback;
+  subscriptionsCount: number;
   refreshFeed: () => Promise<void>;
   provideFeedback: (action: FeedbackAction, video: Video) => Promise<void>;
   clearPersonalization: () => void;
@@ -54,6 +56,7 @@ export const RecommendationProvider: React.FC<{ children: ReactNode }> = ({ chil
   const [isLoading, setIsLoading] = useState<boolean>(!feed);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [subscriptionsCount, setSubscriptionsCount] = useState<number>(0);
 
   // Keep a ref to prevent race conditions during async fetches
   const activeAccountIdRef = useRef<string>(accountId);
@@ -82,11 +85,32 @@ export const RecommendationProvider: React.FC<{ children: ReactNode }> = ({ chil
       }
 
       try {
+        let subscribedChannelIds: string[] = [];
+
+        // Fetch user's subscribed channels if authenticated
+        if (isAuthenticated) {
+          try {
+            const subsRes = await fetchMySubscriptions(undefined, forceRefresh);
+            const subs = subsRes.subscriptions || [];
+            subscribedChannelIds = subs.map((s) => s.channelId).filter(Boolean);
+            setSubscriptionsCount(subscribedChannelIds.length);
+
+            console.log('[Recommendation Engine Diagnostics]', {
+              totalSubscriptionsReceivedByEngine: subscribedChannelIds.length,
+            });
+          } catch (subsErr) {
+            console.warn('[RecommendationContext] Subscriptions fetch error:', subsErr);
+          }
+        } else {
+          setSubscriptionsCount(0);
+        }
+
         const currentFeedback = loadFeedback(currentAccountId);
         const profile = buildUserProfile({
           accountId: currentAccountId,
           history,
           savedVideos,
+          subscribedChannelIds,
           feedback: currentFeedback,
         });
 
@@ -199,6 +223,7 @@ export const RecommendationProvider: React.FC<{ children: ReactNode }> = ({ chil
         isRefreshing,
         error,
         feedback,
+        subscriptionsCount,
         refreshFeed,
         provideFeedback,
         clearPersonalization,
@@ -224,6 +249,7 @@ export const useRecommendations = (): RecommendationContextType => {
         boostedKeywords: [],
         moreLikeThisVideos: [],
       },
+      subscriptionsCount: 0,
       refreshFeed: async () => {},
       provideFeedback: async () => {},
       clearPersonalization: () => {},

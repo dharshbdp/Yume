@@ -106,6 +106,13 @@ export async function revokeGoogleToken(token: string): Promise<boolean> {
   }
 }
 
+export interface SubscriptionDiagnostics {
+  pageNumber: number;
+  resultsPerPage: number;
+  nextPageTokenPresent: boolean;
+  totalSubscriptionsRetrieved: number;
+}
+
 export async function fetchSubscriptions(accessToken: string, pageToken?: string) {
   const params = new URLSearchParams({
     part: 'snippet,contentDetails',
@@ -125,6 +132,35 @@ export async function fetchSubscriptions(accessToken: string, pageToken?: string
   }
 
   return res.json();
+}
+
+export async function fetchAllSubscriptions(
+  accessToken: string,
+  onPageDiagnostics?: (diag: SubscriptionDiagnostics) => void
+): Promise<any[]> {
+  let allItems: any[] = [];
+  let pageToken: string | undefined = undefined;
+  let pageNumber = 1;
+  const maxPages = 15; // Support up to 750 subscriptions
+
+  do {
+    const data = await fetchSubscriptions(accessToken, pageToken);
+    const items = data.items || [];
+    allItems = allItems.concat(items);
+    const hasNext = Boolean(data.nextPageToken);
+
+    onPageDiagnostics?.({
+      pageNumber,
+      resultsPerPage: items.length,
+      nextPageTokenPresent: hasNext,
+      totalSubscriptionsRetrieved: allItems.length,
+    });
+
+    pageToken = data.nextPageToken;
+    pageNumber++;
+  } while (pageToken && pageNumber <= maxPages);
+
+  return allItems;
 }
 
 export async function fetchPlaylists(accessToken: string, pageToken?: string) {

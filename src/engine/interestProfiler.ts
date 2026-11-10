@@ -66,6 +66,10 @@ export function buildUserProfile(params: {
   const savedVideoIds = new Set<string>();
   const subscribedSet = new Set<string>(subscribedChannelIds);
 
+  console.log('[Interest Profiler Diagnostics]', {
+    totalSubscriptionsReceived: subscribedChannelIds.length,
+  });
+
   // 1. Analyze Subscriptions (+3.0 per channel)
   for (const channelId of subscribedChannelIds) {
     channelAffinity[channelId] = (channelAffinity[channelId] || 0) + 3.0;

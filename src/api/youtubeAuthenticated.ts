@@ -3,6 +3,8 @@ import { Video, YouTubeSubscription, YouTubePlaylist, GoogleUser } from '../type
 export interface SubscriptionsResponse {
   subscriptions: YouTubeSubscription[];
   nextPageToken?: string;
+  totalCount?: number;
+  cached?: boolean;
   pageInfo?: {
     totalResults: number;
     resultsPerPage: number;
@@ -36,9 +38,10 @@ export interface LikedVideosResponse {
   };
 }
 
-export async function fetchMySubscriptions(pageToken?: string): Promise<SubscriptionsResponse> {
+export async function fetchMySubscriptions(pageToken?: string, refresh = false): Promise<SubscriptionsResponse> {
   const url = new URL('/api/youtube/subscriptions', window.location.origin);
   if (pageToken) url.searchParams.set('pageToken', pageToken);
+  if (refresh) url.searchParams.set('refresh', 'true');
 
   const res = await fetch(url.toString(), {
     credentials: 'same-origin',
@@ -50,7 +53,13 @@ export async function fetchMySubscriptions(pageToken?: string): Promise<Subscrip
     throw new Error(errorData.message || `Failed to fetch subscriptions (${res.status})`);
   }
 
-  return res.json();
+  const data = await res.json();
+  console.log('[Subscriptions API Diagnostics]', {
+    totalSubscriptionsRetrieved: data.subscriptions?.length || 0,
+    cached: Boolean(data.cached),
+  });
+
+  return data;
 }
 
 export async function fetchMyPlaylists(pageToken?: string): Promise<PlaylistsResponse> {

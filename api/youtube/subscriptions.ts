@@ -1,10 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getValidAccessToken } from '../_lib/session';
-import { fetchSubscriptions } from '../_lib/google';
+import { fetchSubscriptions, fetchAllSubscriptions } from '../_lib/google';
+
+// Account-specific cache for full subscriptions list: key = accountId
+interface SubscriptionsCacheEntry {
+  subscriptions: any[];
+  timestamp: number;
+}
+const subscriptionsCache = new Map<string, SubscriptionsCacheEntry>();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pageToken = url.searchParams.get('pageToken') || undefined;
+  const bypassCache = url.searchParams.get('refresh') === 'true';
 
   res.setHeader('Content-Type', 'application/json');
 
@@ -20,9 +29,78 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
+  const accountId = auth.account.user.id;
+
   try {
-    const data = await fetchSubscriptions(auth.accessToken, pageToken);
-    const subscriptions = (data.items || []).map((item: any) => ({
+    // 1. Single-page mode if specific pageToken requested
+    if (pageToken) {
+      const data = await fetchSubscriptions(auth.accessToken, pageToken);
+      const subscriptions = (data.items || []).map((item: any) => ({
+        id: item.id,
+        channelId: item.snippet?.resourceId?.channelId || item.id,
+        title: item.snippet?.title || 'Unknown Channel',
+        description: item.snippet?.description || '',
+        thumbnailUrl:
+          item.snippet?.thumbnails?.high?.url ||
+          item.snippet?.thumbnails?.medium?.url ||
+          item.snippet?.thumbnails?.default?.url ||
+          '',
+        totalItemCount: item.contentDetails?.totalItemCount || 0,
+      }));
+
+      console.log('[Subscriptions API Diagnostics]', {
+        mode: 'single-page',
+        resultsPerPage: subscriptions.length,
+        nextPageTokenPresent: Boolean(data.nextPageToken),
+        totalSubscriptionsRetrieved: subscriptions.length,
+      });
+
+      res.statusCode = 200;
+      res.end(
+        JSON.stringify({
+          subscriptions,
+          nextPageToken: data.nextPageToken,
+          pageInfo: data.pageInfo,
+        })
+      );
+      return;
+    }
+
+    // 2. Full-pagination mode: check account cache first unless refresh is requested
+    if (!bypassCache) {
+      const cached = subscriptionsCache.get(accountId);
+      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+        console.log('[Subscriptions API Diagnostics]', {
+          source: 'cache',
+          pageNumber: 1,
+          resultsPerPage: cached.subscriptions.length,
+          nextPageTokenPresent: false,
+          totalSubscriptionsRetrieved: cached.subscriptions.length,
+        });
+
+        res.statusCode = 200;
+        res.end(
+          JSON.stringify({
+            subscriptions: cached.subscriptions,
+            totalCount: cached.subscriptions.length,
+            cached: true,
+          })
+        );
+        return;
+      }
+    }
+
+    // 3. Auto-paginate all subscription pages
+    const rawItems = await fetchAllSubscriptions(auth.accessToken, (diag) => {
+      console.log('[Subscriptions API Diagnostics]', {
+        pageNumber: diag.pageNumber,
+        resultsPerPage: diag.resultsPerPage,
+        nextPageTokenPresent: diag.nextPageTokenPresent,
+        totalSubscriptionsRetrieved: diag.totalSubscriptionsRetrieved,
+      });
+    });
+
+    const subscriptions = rawItems.map((item: any) => ({
       id: item.id,
       channelId: item.snippet?.resourceId?.channelId || item.id,
       title: item.snippet?.title || 'Unknown Channel',
@@ -35,12 +113,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       totalItemCount: item.contentDetails?.totalItemCount || 0,
     }));
 
+    // Cache the complete subscriptions list for this account
+    subscriptionsCache.set(accountId, {
+      subscriptions,
+      timestamp: Date.now(),
+    });
+
     res.statusCode = 200;
     res.end(
       JSON.stringify({
         subscriptions,
-        nextPageToken: data.nextPageToken,
-        pageInfo: data.pageInfo,
+        totalCount: subscriptions.length,
+        cached: false,
       })
     );
   } catch (err: any) {

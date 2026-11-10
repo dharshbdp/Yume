@@ -95,7 +95,7 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
 
     // 2. Fetch fresh subscriptions from API
     try {
-      const subsRes = await fetchMySubscriptions();
+      const subsRes = await fetchMySubscriptions(undefined, bypassCache);
       setSubscriptions(subsRes.subscriptions);
       if (cacheKeySubs) {
         sessionStorage.setItem(cacheKeySubs, JSON.stringify(subsRes.subscriptions));

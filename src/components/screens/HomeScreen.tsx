@@ -47,6 +47,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
     isRefreshing: isRecRefreshing,
     error: recError,
     feedback,
+    subscriptionsCount,
     refreshFeed,
     clearPersonalization,
   } = useRecommendations();
@@ -552,7 +553,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                     {isAuthenticated && user?.id ? user.id : 'guest'}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 pt-1 text-center font-mono">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center font-mono">
                   <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
                     <div className="text-base font-semibold text-[#F2F2F2]">{history.length}</div>
                     <div className="text-[10px] text-[#A0A0A0]">Watched</div>
@@ -560,6 +561,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                   <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
                     <div className="text-base font-semibold text-[#F2F2F2]">{savedVideos.length}</div>
                     <div className="text-[10px] text-[#A0A0A0]">Bookmarks</div>
+                  </div>
+                  <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
+                    <div className="text-base font-semibold text-[#FF5F1F]">{subscriptionsCount}</div>
+                    <div className="text-[10px] text-[#A0A0A0]">Subscriptions</div>
                   </div>
                   <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
                     <div className="text-base font-semibold text-[#F2F2F2]">
