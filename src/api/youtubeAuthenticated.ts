@@ -121,3 +121,21 @@ export async function fetchMyChannelProfile(): Promise<{ channel: Partial<Google
   return res.json();
 }
 
+export async function fetchChannelVideos(channelId: string): Promise<{ videos: Video[] }> {
+  const url = new URL('/api/youtube/channel-videos', window.location.origin);
+  url.searchParams.set('channelId', channelId);
+
+  const res = await fetch(url.toString(), {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.message || `Failed to fetch channel videos (${res.status})`);
+  }
+
+  return res.json();
+}
+
+

@@ -12,10 +12,10 @@ import {
   ExternalLink,
   ChevronRight,
 } from 'lucide-react';
-import { YouTubeIcon } from '../common/YouTubeIcon';
 import { VideoCard } from '../common/VideoCard';
 import { EmptyState } from '../common/EmptyState';
 import { PlaylistModal } from '../common/PlaylistModal';
+import { YouTubeIcon } from '../common/YouTubeIcon';
 import { useStorage } from '../../context/StorageContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +23,7 @@ import {
   fetchMyLikedVideos,
   fetchMyPlaylists,
   fetchMySubscriptions,
+  fetchChannelVideos,
 } from '../../api/youtubeAuthenticated';
 import { Screen, Video, LibraryTab, YouTubePlaylist, YouTubeSubscription } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
@@ -52,6 +53,12 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [subscriptions, setSubscriptions] = useState<YouTubeSubscription[]>([]);
   const [isLoadingSubscriptions, setIsLoadingSubscriptions] = useState<boolean>(false);
   const [subscriptionsError, setSubscriptionsError] = useState<string | null>(null);
+
+  // Subscriptions channel feed state
+  const [selectedSubChannel, setSelectedSubChannel] = useState<YouTubeSubscription | null>(null);
+  const [channelVideos, setChannelVideos] = useState<Video[]>([]);
+  const [isLoadingChannelVideos, setIsLoadingChannelVideos] = useState<boolean>(false);
+  const [channelVideosError, setChannelVideosError] = useState<string | null>(null);
 
   const { history, savedVideos, clearHistory, removeFromHistory, removeFromSaved } = useStorage();
   const { playVideo, currentVideo, isPlayerOpen } = usePlayer();
@@ -111,6 +118,22 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
     triggerHaptic('light');
     removeFromSaved(videoId);
     onShowToast('Removed from Saved');
+  };
+
+  const handleSelectChannel = (sub: YouTubeSubscription) => {
+    triggerHaptic('light');
+    if (selectedSubChannel?.channelId === sub.channelId) {
+      setSelectedSubChannel(null);
+      setChannelVideos([]);
+      return;
+    }
+    setSelectedSubChannel(sub);
+    setIsLoadingChannelVideos(true);
+    setChannelVideosError(null);
+    fetchChannelVideos(sub.channelId)
+      .then((res) => setChannelVideos(res.videos))
+      .catch((err) => setChannelVideosError(err?.message || 'Failed to load channel uploads'))
+      .finally(() => setIsLoadingChannelVideos(false));
   };
 
   const recentWatched = history.slice(0, 5);
@@ -558,9 +581,9 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
         )}
 
-        {/* TAB 5: SUBSCRIPTIONS (YOUTUBE ACCOUNT) */}
+        {/* TAB 5: SUBSCRIPTIONS (YOUTUBE ACCOUNT & CHANNEL FEED) */}
         {activeTab === 'subscriptions' && (
-          <div className="mt-5">
+          <div className="mt-5 space-y-6">
             {!isAuthenticated ? (
               <div className="bg-[#222222] border border-[#333333] rounded-2xl p-6 text-center max-w-md mx-auto my-8 space-y-4 shadow-sm">
                 <div className="w-12 h-12 rounded-full bg-[#292929] border border-[#3a3a3a] flex items-center justify-center mx-auto text-[#FF5F1F]">
@@ -571,7 +594,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                     Sync Your Subscribed Channels
                   </h3>
                   <p className="text-xs text-[#A0A0A0] leading-relaxed">
-                    Connect your account to view your subscribed YouTube channels in Yume.
+                    Connect your account to browse your subscribed channels and explore their latest video uploads.
                   </p>
                 </div>
                 <button
@@ -605,45 +628,143 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                 onAction={() => onSelectScreen('home')}
               />
             ) : (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-[#A0A0A0] uppercase tracking-wider">
-                    Subscribed Channels ({subscriptions.length})
-                  </h3>
-                  <span className="text-[11px] text-[#A0A0A0]/70 font-mono">
-                    Synced with {user?.email}
-                  </span>
-                </div>
+              <div className="space-y-6">
+                {/* Horizontal Channel Selector Bar */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-[#A0A0A0] uppercase tracking-wider">
+                      Subscribed Channels ({subscriptions.length})
+                    </h3>
+                    {selectedSubChannel && (
+                      <button
+                        onClick={() => {
+                          setSelectedSubChannel(null);
+                          setChannelVideos([]);
+                        }}
+                        className="text-xs text-[#FF5F1F] hover:underline"
+                      >
+                        View All Channels
+                      </button>
+                    )}
+                  </div>
 
-                <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 sm:gap-4">
-                  {subscriptions.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="bg-[#222222] border border-[#2e2e2e] hover:border-[#FF5F1F]/40 rounded-xl p-3.5 flex flex-col items-center text-center group transition-all"
-                    >
-                      <div className="w-14 h-14 rounded-full overflow-hidden bg-[#191919] border border-[#333333] mb-2.5 shrink-0 group-hover:scale-105 transition-transform">
-                        {sub.thumbnailUrl ? (
-                          <img
-                            src={sub.thumbnailUrl}
-                            alt={sub.title}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#A0A0A0]">
-                            <YouTubeIcon className="w-6 h-6" />
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar py-1 -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+                    {subscriptions.map((sub) => {
+                      const isSelected = selectedSubChannel?.channelId === sub.channelId;
+                      return (
+                        <button
+                          key={sub.id}
+                          onClick={() => handleSelectChannel(sub)}
+                          className="flex flex-col items-center shrink-0 w-16 group text-center focus:outline-none transition-all"
+                        >
+                          <div
+                            className={`w-12 h-12 rounded-full overflow-hidden p-0.5 border-2 transition-all ${
+                              isSelected
+                                ? 'border-[#FF5F1F] scale-105'
+                                : 'border-[#333333] group-hover:border-[#666666]'
+                            }`}
+                          >
+                            <img
+                              src={sub.thumbnailUrl}
+                              alt={sub.title}
+                              className="w-full h-full object-cover rounded-full"
+                            />
                           </div>
-                        )}
-                      </div>
-
-                      <h4 className="text-xs font-semibold text-[#F2F2F2] line-clamp-1 group-hover:text-[#FF5F1F] transition-colors w-full">
-                        {sub.title}
-                      </h4>
-                      <p className="text-[10px] text-[#A0A0A0] line-clamp-1 mt-0.5">
-                        {sub.totalItemCount ? `${sub.totalItemCount} uploads` : 'Channel'}
-                      </p>
-                    </div>
-                  ))}
+                          <span
+                            className={`text-[10px] mt-1 line-clamp-1 w-full transition-colors ${
+                              isSelected ? 'text-[#FF5F1F] font-semibold' : 'text-[#A0A0A0] group-hover:text-[#F2F2F2]'
+                            }`}
+                          >
+                            {sub.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
+                {/* Channel Uploads Feed when a channel is selected */}
+                {selectedSubChannel ? (
+                  <div className="space-y-4 pt-2 border-t border-[#292929]">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={selectedSubChannel.thumbnailUrl}
+                          alt={selectedSubChannel.title}
+                          className="w-7 h-7 rounded-full object-cover border border-[#444444]"
+                        />
+                        <div>
+                          <h4 className="text-xs font-semibold text-[#F2F2F2]">
+                            {selectedSubChannel.title} • Recent Uploads
+                          </h4>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isLoadingChannelVideos ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                        {[...Array(6)].map((_, i) => (
+                          <div key={i} className="animate-pulse space-y-3">
+                            <div className="aspect-video bg-[#222222] rounded-xl" />
+                            <div className="h-3.5 bg-[#292929] rounded w-5/6" />
+                            <div className="h-3 bg-[#292929] rounded w-1/2" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : channelVideosError ? (
+                      <div className="py-8 text-center text-rose-400 text-xs">
+                        {channelVideosError}
+                      </div>
+                    ) : channelVideos.length === 0 ? (
+                      <div className="py-8 text-center text-[#A0A0A0] text-xs">
+                        No recent videos found for this channel.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                        {channelVideos.map((video) => (
+                          <VideoCard
+                            key={video.id}
+                            video={video}
+                            variant="large"
+                            onShowToast={onShowToast}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* Channels Overview Grid */
+                  <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 sm:gap-4">
+                    {subscriptions.map((sub) => (
+                      <div
+                        key={sub.id}
+                        onClick={() => handleSelectChannel(sub)}
+                        className="bg-[#222222] border border-[#2e2e2e] hover:border-[#FF5F1F]/40 rounded-xl p-3.5 flex flex-col items-center text-center group transition-all cursor-pointer"
+                      >
+                        <div className="w-14 h-14 rounded-full overflow-hidden bg-[#191919] border border-[#333333] mb-2.5 shrink-0 group-hover:scale-105 transition-transform">
+                          {sub.thumbnailUrl ? (
+                            <img
+                              src={sub.thumbnailUrl}
+                              alt={sub.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[#A0A0A0]">
+                              <YouTubeIcon className="w-6 h-6" />
+                            </div>
+                          )}
+                        </div>
+
+                        <h4 className="text-xs font-semibold text-[#F2F2F2] line-clamp-1 group-hover:text-[#FF5F1F] transition-colors w-full">
+                          {sub.title}
+                        </h4>
+                        <p className="text-[10px] text-[#A0A0A0] line-clamp-1 mt-0.5">
+                          {sub.totalItemCount ? `${sub.totalItemCount} uploads` : 'Channel'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

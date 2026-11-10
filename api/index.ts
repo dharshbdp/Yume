@@ -10,6 +10,7 @@ import ytPlaylists from './youtube/playlists';
 import ytPlaylistItems from './youtube/playlist-items';
 import ytLiked from './youtube/liked';
 import ytChannel from './youtube/channel';
+import ytChannelVideos from './youtube/channel-videos';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -30,6 +31,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return authDisconnect(req, res);
     case '/api/youtube/subscriptions':
       return ytSubscriptions(req, res);
+    case '/api/youtube/channel-videos':
+      return ytChannelVideos(req, res);
     case '/api/youtube/playlists':
       return ytPlaylists(req, res);
     case '/api/youtube/playlist-items':
