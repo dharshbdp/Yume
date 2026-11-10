@@ -1,12 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-let envLoaded = false;
-
 export function loadEnvFiles(): void {
-  if (envLoaded) return;
-  envLoaded = true;
-
   const envFiles = ['.env.local', '.env'];
   for (const file of envFiles) {
     const fullPath = path.resolve(process.cwd(), file);
@@ -33,6 +28,27 @@ export function loadEnvFiles(): void {
         console.warn(`[Config] Failed reading ${file}:`, err);
       }
     }
+  }
+
+  // Also check for Google Cloud client_secret_*.json downloaded into root
+  try {
+    const rootFiles = fs.readdirSync(process.cwd());
+    const secretFile = rootFiles.find((f) => f.startsWith('client_secret_') && f.endsWith('.json'));
+    if (secretFile) {
+      const fullPath = path.resolve(process.cwd(), secretFile);
+      const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+      const webConfig = parsed.web || parsed.installed;
+      if (webConfig) {
+        if (!process.env.GOOGLE_CLIENT_ID && webConfig.client_id) {
+          process.env.GOOGLE_CLIENT_ID = webConfig.client_id;
+        }
+        if (!process.env.GOOGLE_CLIENT_SECRET && webConfig.client_secret) {
+          process.env.GOOGLE_CLIENT_SECRET = webConfig.client_secret;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Config] Error auto-detecting client_secret JSON:', err);
   }
 }
 

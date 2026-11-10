@@ -23,11 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 
-# Environment variables
+# Environment variables & Google Cloud secrets
 .env
 .env.production
 .env.local
 .env.*.local
+client_secret*.json
+*.crdownload
+
 
 # TypeScript
 *.tsbuildinfo
