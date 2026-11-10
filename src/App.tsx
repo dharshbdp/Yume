@@ -8,6 +8,7 @@ import { BottomNav } from './components/common/BottomNav';
 import { ApiKeyModal } from './components/common/ApiKeyModal';
 import { AccountModal } from './components/common/AccountModal';
 import { Toast } from './components/common/Toast';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PlayerSheet } from './components/player/PlayerSheet';
 import { MiniPlayer } from './components/player/MiniPlayer';
 import { HomeScreen } from './components/screens/HomeScreen';
@@ -155,11 +156,13 @@ export const App: React.FC = () => {
       <StorageProvider>
         <PlayerProvider>
           <RecommendationProvider>
-            <AppContent
-              showToast={showToast}
-              toastMessage={toastMessage}
-              onClearToast={() => setToastMessage(null)}
-            />
+            <ErrorBoundary>
+              <AppContent
+                showToast={showToast}
+                toastMessage={toastMessage}
+                onClearToast={() => setToastMessage(null)}
+              />
+            </ErrorBoundary>
           </RecommendationProvider>
         </PlayerProvider>
       </StorageProvider>

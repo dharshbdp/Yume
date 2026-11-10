@@ -1,6 +1,7 @@
 import { Video, Category, SearchSortFilter, ContentKind, SearchFilters, SearchTypeFilter, SearchDurationFilter } from '../types';
 import { MOCK_VIDEOS, CATEGORY_MAP, CATEGORY_QUERIES } from './mockData';
 import { getApiKey } from './apiKeyManager';
+import { recordQuotaConsumption } from '../engine/analytics';
 
 const BASE_URL = 'https://www.googleapis.com/youtube/v3';
 
@@ -147,6 +148,7 @@ async function enrichVideoDetails(videos: Video[], apiKey: string): Promise<Vide
     const url = `${BASE_URL}/videos?part=contentDetails,statistics,snippet&id=${videoIds}&key=${apiKey}`;
     const res = await fetch(url);
     if (!res.ok) return videos;
+    recordQuotaConsumption(1);
 
     const data = await res.json();
     const detailsMap = new Map<string, {
@@ -246,6 +248,7 @@ export async function fetchVideosByCategory(
       };
     }
 
+    recordQuotaConsumption(100);
     const data = await res.json();
     const rawVideos: Video[] = (data.items || []).map((item: any) => ({
       id: item.id.videoId,
@@ -387,6 +390,7 @@ export async function searchVideos(
       };
     }
 
+    recordQuotaConsumption(100);
     const data = await res.json();
     const rawVideos: Video[] = (data.items || []).map((item: any) => {
       const kind = item.id?.kind;
@@ -466,6 +470,7 @@ export async function fetchVideoDetails(videoId: string): Promise<Video> {
       throw new Error(`Failed to fetch video: ${res.statusText}`);
     }
 
+    recordQuotaConsumption(1);
     const data = await res.json();
     const item = data.items?.[0];
     if (!item) {
@@ -529,6 +534,7 @@ export async function fetchRelatedVideos(currentVideoId: string, titleHint?: str
       return MOCK_VIDEOS.filter((v) => v.id !== currentVideoId).slice(0, 8);
     }
 
+    recordQuotaConsumption(100);
     const data = await res.json();
     const rawVideos: Video[] = (data.items || [])
       .filter((item: any) => item.id.videoId !== currentVideoId)
