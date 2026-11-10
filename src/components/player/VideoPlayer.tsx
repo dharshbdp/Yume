@@ -125,12 +125,20 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
               startTimeTracker(event.target);
             } else if (event.data === 2) {
               setIsPlaying(false);
+              if (timeInterval) {
+                clearInterval(timeInterval);
+                timeInterval = null;
+              }
               if (typeof event.target.getCurrentTime === 'function') {
                 const current = event.target.getCurrentTime();
                 savePlaybackPosition(videoId, current);
               }
             } else if (event.data === 0) {
               setIsPlaying(false);
+              if (timeInterval) {
+                clearInterval(timeInterval);
+                timeInterval = null;
+              }
               // Video ended, reset position to start
               savePlaybackPosition(videoId, 0);
               if (onEnded) onEnded();

@@ -10,6 +10,17 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       .register('/sw.js')
       .then((reg) => {
         console.log('Yume ServiceWorker registered:', reg.scope);
+        // Handle background updates
+        reg.onupdatefound = () => {
+          const installingWorker = reg.installing;
+          if (installingWorker) {
+            installingWorker.onstatechange = () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                console.log('New Yume update available. Reloading for latest version.');
+              }
+            };
+          }
+        };
       })
       .catch((err) => {
         console.warn('Yume ServiceWorker registration failed:', err);

@@ -111,8 +111,25 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           playerRef.current.seekTo(current + 10, true);
         }
       });
+
+      try {
+        navigator.mediaSession.setActionHandler('seekto', (details: any) => {
+          if (typeof details.seekTime === 'number' && playerRef.current && typeof playerRef.current.seekTo === 'function') {
+            playerRef.current.seekTo(details.seekTime, true);
+          }
+        });
+      } catch {
+        // seekto not supported in all engines
+      }
     }
   }, [currentVideo]);
+
+  // Synchronize playbackState with Android lock-screen and notification controls
+  useEffect(() => {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    }
+  }, [isPlaying]);
 
   return (
     <PlayerContext.Provider
