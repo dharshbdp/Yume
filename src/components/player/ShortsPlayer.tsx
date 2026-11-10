@@ -1,0 +1,444 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  Heart, 
+  Bookmark, 
+  Share2, 
+  Volume2, 
+  VolumeX, 
+  ChevronUp, 
+  ChevronDown, 
+  Play, 
+  Pause,
+  ArrowLeft
+} from 'lucide-react';
+import { Video } from '../../types';
+import { triggerHaptic } from '../../utils/haptics';
+import { useAuth } from '../../context/AuthContext';
+import { useStorage } from '../../context/StorageContext';
+import { recordTelemetryEvent } from '../../engine/telemetry';
+import { 
+  loadShortsLiked, 
+  toggleShortLike, 
+  saveShortsHistory, 
+  loadShortsHistory,
+  ShortsWatchItem 
+} from '../../engine/shortsProfiler';
+
+interface ShortsPlayerProps {
+  shorts: Video[];
+  initialIndex?: number;
+  onClose?: () => void;
+  onShowToast: (message: string) => void;
+}
+
+export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
+  shorts,
+  initialIndex = 0,
+  onClose,
+  onShowToast,
+}) => {
+  const { user } = useAuth();
+  const accountId = user?.id || 'guest';
+  const { isSaved, toggleSaveVideo } = useStorage();
+
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
+  const [likedList, setLikedList] = useState<string[]>(() => loadShortsLiked(accountId));
+
+  const currentShort = shorts[currentIndex];
+  const isCurrentLiked = currentShort ? likedList.includes(currentShort.id) : false;
+  const isCurrentSaved = currentShort ? isSaved(currentShort.id) : false;
+
+  const playerRef = useRef<any>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const touchStartY = useRef<number>(0);
+  const touchEndY = useRef<number>(0);
+  const dwellSecondsRef = useRef<number>(0);
+  const dwellTimerRef = useRef<any>(null);
+  const hasCompletedRef = useRef<boolean>(false);
+  const isNavigatingRef = useRef<boolean>(false);
+
+  // Sync liked list on account switch
+  useEffect(() => {
+    setLikedList(loadShortsLiked(accountId));
+  }, [accountId]);
+
+  const handleNext = useCallback(() => {
+    if (currentIndex < shorts.length - 1) {
+      triggerHaptic('selection');
+      setCurrentIndex((prev) => prev + 1);
+    } else {
+      onShowToast('You have reached the end of the reel');
+    }
+  }, [currentIndex, shorts.length, onShowToast]);
+
+  const handlePrev = useCallback(() => {
+    if (currentIndex > 0) {
+      triggerHaptic('selection');
+      setCurrentIndex((prev) => prev - 1);
+    }
+  }, [currentIndex]);
+
+  // Touch gesture listeners for vertical reels
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    touchEndY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = () => {
+    const deltaY = touchStartY.current - touchEndY.current;
+    if (Math.abs(deltaY) > 55) {
+      if (deltaY > 0) {
+        handleNext(); // Swiped up -> next
+      } else {
+        handlePrev(); // Swiped down -> prev
+      }
+    }
+    touchStartY.current = 0;
+    touchEndY.current = 0;
+  };
+
+  // Wheel listener for desktop scrolling
+  useEffect(() => {
+    let wheelTimeout: any = null;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (wheelTimeout) return;
+      if (Math.abs(e.deltaY) > 40) {
+        wheelTimeout = setTimeout(() => {
+          wheelTimeout = null;
+        }, 600);
+        if (e.deltaY > 0) {
+          handleNext();
+        } else {
+          handlePrev();
+        }
+      }
+    };
+
+    const container = containerRef.current;
+    if (container) {
+      container.addEventListener('wheel', handleWheel, { passive: false });
+    }
+    return () => {
+      if (container) {
+        container.removeEventListener('wheel', handleWheel);
+      }
+      if (wheelTimeout) clearTimeout(wheelTimeout);
+    };
+  }, [handleNext, handlePrev]);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        e.preventDefault();
+        handlePrev();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleNext, handlePrev, onClose]);
+
+  // Track dwell time and emit telemetry per short
+  useEffect(() => {
+    if (!currentShort) return;
+
+    dwellSecondsRef.current = 0;
+    hasCompletedRef.current = false;
+    isNavigatingRef.current = false;
+
+    // Emit watch_start
+    recordTelemetryEvent(accountId, {
+      eventType: 'watch_start',
+      videoId: currentShort.id,
+      channelId: currentShort.channelId,
+      channelTitle: currentShort.channelTitle,
+      surface: 'shorts',
+    });
+
+    dwellTimerRef.current = setInterval(() => {
+      dwellSecondsRef.current += 1;
+      // If watched for > 15 seconds, mark completed
+      if (dwellSecondsRef.current >= 15 && !hasCompletedRef.current) {
+        hasCompletedRef.current = true;
+        recordTelemetryEvent(accountId, {
+          eventType: 'watch_complete',
+          videoId: currentShort.id,
+          channelId: currentShort.channelId,
+          channelTitle: currentShort.channelTitle,
+          surface: 'shorts',
+          dwellSeconds: dwellSecondsRef.current,
+        });
+      }
+    }, 1000);
+
+    return () => {
+      if (dwellTimerRef.current) clearInterval(dwellTimerRef.current);
+      const finalDwell = dwellSecondsRef.current;
+
+      // Skip detection: Abandoned in < 4 seconds
+      if (finalDwell > 0 && finalDwell <= 3 && !hasCompletedRef.current) {
+        recordTelemetryEvent(accountId, {
+          eventType: 'skip',
+          videoId: currentShort.id,
+          channelId: currentShort.channelId,
+          channelTitle: currentShort.channelTitle,
+          surface: 'shorts',
+          dwellSeconds: finalDwell,
+        });
+      }
+
+      // Record to Shorts history
+      const historyItem: ShortsWatchItem = {
+        ...currentShort,
+        watchedAt: Date.now(),
+        dwellSeconds: finalDwell,
+        loopCount: finalDwell >= 15 ? 1 : 0,
+      };
+      const existing = loadShortsHistory(accountId);
+      saveShortsHistory(accountId, [historyItem, ...existing.filter((h) => h.id !== currentShort.id)]);
+    };
+  }, [currentShort?.id, accountId]);
+
+  const togglePlayPause = () => {
+    triggerHaptic('light');
+    if (playerRef.current) {
+      if (isPlaying) {
+        try { playerRef.current.pauseVideo(); } catch {}
+        setIsPlaying(false);
+      } else {
+        try { playerRef.current.playVideo(); } catch {}
+        setIsPlaying(true);
+      }
+    }
+  };
+
+  const toggleMute = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerHaptic('light');
+    if (playerRef.current) {
+      if (isMuted) {
+        try { playerRef.current.unMute(); } catch {}
+        setIsMuted(false);
+      } else {
+        try { playerRef.current.mute(); } catch {}
+        setIsMuted(true);
+      }
+    }
+  };
+
+  const handleLike = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentShort) return;
+    triggerHaptic('medium');
+    const nowLiked = toggleShortLike(accountId, currentShort.id);
+    setLikedList(loadShortsLiked(accountId));
+    if (nowLiked) {
+      recordTelemetryEvent(accountId, {
+        eventType: 'replay',
+        videoId: currentShort.id,
+        channelId: currentShort.channelId,
+        channelTitle: currentShort.channelTitle,
+        surface: 'shorts',
+      });
+      onShowToast('Liked Short');
+    } else {
+      onShowToast('Removed from Liked Shorts');
+    }
+  };
+
+  const handleSave = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentShort) return;
+    triggerHaptic('light');
+    const nowSaved = toggleSaveVideo(currentShort);
+    onShowToast(nowSaved ? 'Saved to Library' : 'Removed from Library');
+  };
+
+  const handleShare = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentShort) return;
+    triggerHaptic('light');
+    const url = `https://www.youtube.com/shorts/${currentShort.id}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).then(() => {
+        onShowToast('Short link copied to clipboard');
+      }).catch(() => {
+        onShowToast('Failed to copy link');
+      });
+    } else {
+      onShowToast(url);
+    }
+  };
+
+  if (!currentShort) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] text-center p-6 text-[#A0A0A0]">
+        <p className="text-sm">No vertical Shorts currently available.</p>
+      </div>
+    );
+  }
+
+  // Vertical 9:16 embed URL
+  const embedUrl = `https://www.youtube.com/embed/${currentShort.id}?autoplay=1&controls=0&loop=1&playlist=${currentShort.id}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&enablejsapi=1`;
+
+  return (
+    <div 
+      ref={containerRef}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="relative w-full h-[calc(100vh-4rem)] md:h-[84vh] max-w-sm sm:max-w-md mx-auto bg-black rounded-[22px] overflow-hidden shadow-2xl flex items-center justify-center select-none"
+    >
+      {/* 9:16 Video Container */}
+      <div className="relative w-full h-full aspect-[9/16] bg-[#111111] overflow-hidden">
+        <iframe
+          key={currentShort.id}
+          src={embedUrl}
+          title={currentShort.title}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowFullScreen
+          className="w-full h-full object-cover pointer-events-auto border-0"
+        />
+
+        {/* Ambient Top & Bottom Vignette Gradient */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80 pointer-events-none" />
+
+        {/* Top Control Bar */}
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-30 pointer-events-auto">
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
+              title="Close Shorts"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={toggleMute}
+              className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
+              title={isMuted ? 'Unmute' : 'Mute'}
+            >
+              {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-[#F2F2F2]" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Right Action Rail */}
+        <div className="absolute right-3 bottom-24 flex flex-col items-center gap-4 z-30 pointer-events-auto">
+          {/* Like Button */}
+          <button
+            onClick={handleLike}
+            className="flex flex-col items-center gap-1 group"
+            title="Like Short"
+          >
+            <div className={`p-3 rounded-full backdrop-blur-md transition-all active:scale-90 ${
+              isCurrentLiked 
+                ? 'bg-[#FF5F1F] text-white shadow-lg' 
+                : 'bg-black/60 text-[#F2F2F2] hover:bg-black/80'
+            }`}>
+              <Heart className={`w-5 h-5 ${isCurrentLiked ? 'fill-white stroke-white' : ''}`} />
+            </div>
+            <span className="text-[10px] font-semibold text-[#F2F2F2]">
+              {isCurrentLiked ? 'Liked' : 'Like'}
+            </span>
+          </button>
+
+          {/* Save to Library */}
+          <button
+            onClick={handleSave}
+            className="flex flex-col items-center gap-1 group"
+            title="Save to Library"
+          >
+            <div className={`p-3 rounded-full backdrop-blur-md transition-all active:scale-90 ${
+              isCurrentSaved 
+                ? 'bg-[#FF5F1F] text-white shadow-lg' 
+                : 'bg-black/60 text-[#F2F2F2] hover:bg-black/80'
+            }`}>
+              <Bookmark className={`w-5 h-5 ${isCurrentSaved ? 'fill-white stroke-white' : ''}`} />
+            </div>
+            <span className="text-[10px] font-semibold text-[#F2F2F2]">
+              {isCurrentSaved ? 'Saved' : 'Save'}
+            </span>
+          </button>
+
+          {/* Share Button */}
+          <button
+            onClick={handleShare}
+            className="flex flex-col items-center gap-1 group"
+            title="Share Short"
+          >
+            <div className="p-3 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/80 transition-all active:scale-90">
+              <Share2 className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] font-semibold text-[#F2F2F2]">Share</span>
+          </button>
+
+          {/* Vertical Reel Steppers (Desktop & Tablet) */}
+          <div className="hidden sm:flex flex-col items-center gap-1 pt-2">
+            <button
+              onClick={handlePrev}
+              disabled={currentIndex === 0}
+              className="p-2 rounded-full bg-black/50 text-[#F2F2F2] hover:bg-black/80 disabled:opacity-30 transition-all"
+              title="Previous Short (Up Arrow)"
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleNext}
+              disabled={currentIndex === shorts.length - 1}
+              className="p-2 rounded-full bg-black/50 text-[#F2F2F2] hover:bg-black/80 disabled:opacity-30 transition-all"
+              title="Next Short (Down Arrow)"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Metadata Overlay */}
+        <div className="absolute bottom-6 left-4 right-16 z-20 pointer-events-auto">
+          {/* Channel Info */}
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-8 h-8 rounded-full bg-[#FF5F1F]/20 border border-[#FF5F1F]/40 flex items-center justify-center text-[#FF5F1F] font-bold text-xs shrink-0">
+              {currentShort.channelTitle.charAt(0)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#F2F2F2] truncate">
+                {currentShort.channelTitle}
+              </p>
+            </div>
+          </div>
+
+          {/* Title */}
+          <h3 className="text-xs sm:text-sm font-medium text-[#F2F2F2] line-clamp-2 leading-snug drop-shadow-md">
+            {currentShort.title}
+          </h3>
+
+          {/* Reel Indicator Bar */}
+          <div className="flex items-center gap-1.5 mt-3">
+            <span className="text-[10px] font-semibold text-[#FF5F1F] tracking-wider uppercase">
+              Shorts {currentIndex + 1} of {shorts.length}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

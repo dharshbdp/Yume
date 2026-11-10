@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Users, Search, Bookmark } from 'lucide-react';
+import { Home, Zap, Users, Search, Bookmark } from 'lucide-react';
 import { Screen } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 
@@ -14,6 +14,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentScreen, onSelectScr
       id: 'home' as Screen,
       label: 'Home',
       icon: Home,
+    },
+    {
+      id: 'shorts' as Screen,
+      label: 'Shorts',
+      icon: Zap,
     },
     {
       id: 'subscriptions' as Screen,

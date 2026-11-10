@@ -11,6 +11,7 @@ import { Toast } from './components/common/Toast';
 import { PlayerSheet } from './components/player/PlayerSheet';
 import { MiniPlayer } from './components/player/MiniPlayer';
 import { HomeScreen } from './components/screens/HomeScreen';
+import { ShortsScreen } from './components/screens/ShortsScreen';
 import { SearchScreen } from './components/screens/SearchScreen';
 import { SubscriptionsScreen } from './components/screens/SubscriptionsScreen';
 import { LibraryScreen } from './components/screens/LibraryScreen';
@@ -91,6 +92,9 @@ const AppContent: React.FC<AppContentProps> = ({ showToast, toastMessage, onClea
       <main className="flex-1 w-full">
         {currentScreen === 'home' && (
           <HomeScreen key={keyVersion} onShowToast={showToast} />
+        )}
+        {currentScreen === 'shorts' && (
+          <ShortsScreen onShowToast={showToast} />
         )}
         {currentScreen === 'subscriptions' && (
           <SubscriptionsScreen

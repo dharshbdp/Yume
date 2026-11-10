@@ -48,6 +48,32 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
+        {/* Desktop Navigation Links */}
+        <nav className="hidden md:flex items-center gap-1 bg-[#222222]/70 border border-[#333333] rounded-full p-1">
+          {[
+            { id: 'home' as Screen, label: 'Home' },
+            { id: 'shorts' as Screen, label: 'Shorts' },
+            { id: 'subscriptions' as Screen, label: 'Subscriptions' },
+            { id: 'search' as Screen, label: 'Search' },
+            { id: 'library' as Screen, label: 'Library' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                triggerHaptic('selection');
+                onSelectScreen(item.id);
+              }}
+              className={`px-3.5 py-1 rounded-full text-xs font-medium transition-all ${
+                currentScreen === item.id
+                  ? 'bg-[#FF5F1F] text-white shadow-sm'
+                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
         <div className="flex items-center gap-2">
           {/* PWA Install Button (if available on Android/Brave and not running standalone) */}
           {installPrompt && !isStandalone && (
