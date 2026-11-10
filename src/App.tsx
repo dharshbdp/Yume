@@ -1,0 +1,132 @@
+import React, { useState, useEffect } from 'react';
+import { StorageProvider } from './context/StorageContext';
+import { PlayerProvider, usePlayer } from './context/PlayerContext';
+import { Header } from './components/common/Header';
+import { BottomNav } from './components/common/BottomNav';
+import { ApiKeyModal } from './components/common/ApiKeyModal';
+import { Toast } from './components/common/Toast';
+import { PlayerSheet } from './components/player/PlayerSheet';
+import { MiniPlayer } from './components/player/MiniPlayer';
+import { HomeScreen } from './components/screens/HomeScreen';
+import { SearchScreen } from './components/screens/SearchScreen';
+import { LibraryScreen } from './components/screens/LibraryScreen';
+import { Screen } from './types';
+
+const AppContent: React.FC = () => {
+  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
+  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [keyVersion, setKeyVersion] = useState(0);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+
+  const { isPlayerOpen, minimizePlayer } = usePlayer();
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+  };
+
+  const handleKeyUpdated = () => {
+    setKeyVersion((prev) => prev + 1);
+    showToast('API Configuration updated');
+  };
+
+  // Capture PWA installation prompt for Android/Brave
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const choiceResult = await installPrompt.userChoice;
+    if (choiceResult.outcome === 'accepted') {
+      showToast('Yume installed successfully');
+    }
+    setInstallPrompt(null);
+  };
+
+  // Android hardware / gesture back button handling
+  useEffect(() => {
+    const handlePopState = () => {
+      if (isPlayerOpen) {
+        minimizePlayer();
+      } else if (currentScreen !== 'home') {
+        setCurrentScreen('home');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isPlayerOpen, currentScreen, minimizePlayer]);
+
+  return (
+    <div className="min-h-screen bg-[#191919] text-[#F2F2F2] w-full relative overflow-x-hidden flex flex-col">
+      {/* Top Header */}
+      <Header
+        currentScreen={currentScreen}
+        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+        onSelectScreen={(screen) => setCurrentScreen(screen)}
+        installPrompt={installPrompt}
+        onInstallApp={handleInstallApp}
+      />
+
+      {/* Screen Views */}
+      <main className="flex-1 w-full">
+        {currentScreen === 'home' && (
+          <HomeScreen key={keyVersion} onShowToast={showToast} />
+        )}
+        {currentScreen === 'search' && (
+          <SearchScreen key={keyVersion} onShowToast={showToast} />
+        )}
+        {currentScreen === 'library' && (
+          <LibraryScreen
+            onSelectScreen={(screen) => setCurrentScreen(screen)}
+            onShowToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* Floating MiniPlayer when video is active but player sheet is minimized */}
+      <MiniPlayer />
+
+      {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
+      <PlayerSheet onShowToast={showToast} />
+
+      {/* Bottom Navigation */}
+      <BottomNav
+        currentScreen={currentScreen}
+        onSelectScreen={(screen) => {
+          setCurrentScreen(screen);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      {/* Modals & Toasts */}
+      <ApiKeyModal
+        isOpen={isApiKeyModalOpen}
+        onClose={() => setIsApiKeyModalOpen(false)}
+        onKeyUpdated={handleKeyUpdated}
+      />
+
+      <Toast message={toastMessage} onClear={() => setToastMessage(null)} />
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <StorageProvider>
+      <PlayerProvider>
+        <AppContent />
+      </PlayerProvider>
+    </StorageProvider>
+  );
+};
+
+export default App;

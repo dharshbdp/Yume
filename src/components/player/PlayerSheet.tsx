@@ -1,0 +1,258 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  ChevronDown, 
+  Bookmark, 
+  Check, 
+  Share2, 
+  Eye, 
+  Clock, 
+  Sparkles
+} from 'lucide-react';
+import { VideoPlayer } from './VideoPlayer';
+import { VideoCard } from '../common/VideoCard';
+import { usePlayer } from '../../context/PlayerContext';
+import { useStorage } from '../../context/StorageContext';
+import { fetchRelatedVideos, formatPublishedDate } from '../../api/youtube';
+import { Video } from '../../types';
+import { triggerHaptic } from '../../utils/haptics';
+
+interface PlayerSheetProps {
+  onShowToast: (message: string) => void;
+}
+
+export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
+  const { currentVideo, isPlayerOpen, minimizePlayer, playVideo } = usePlayer();
+  const { isSaved, toggleSaveVideo } = useStorage();
+
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [relatedVideos, setRelatedVideos] = useState<Video[]>([]);
+  const [loadingRelated, setLoadingRelated] = useState(false);
+
+  useEffect(() => {
+    if (!currentVideo) return;
+    let isCancelled = false;
+    setDescriptionExpanded(false);
+
+    setLoadingRelated(true);
+    fetchRelatedVideos(currentVideo.id, currentVideo.title)
+      .then((videos) => {
+        if (!isCancelled) {
+          setRelatedVideos(videos);
+          setLoadingRelated(false);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) setLoadingRelated(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [currentVideo?.id]);
+
+  if (!currentVideo) return null;
+
+  const saved = isSaved(currentVideo.id);
+
+  const handleToggleSave = () => {
+    triggerHaptic('light');
+    const nowSaved = toggleSaveVideo(currentVideo);
+    onShowToast(nowSaved ? 'Saved to Library' : 'Removed from Library');
+  };
+
+  const handleShare = async () => {
+    triggerHaptic('light');
+    const url = `https://youtu.be/${currentVideo.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: currentVideo.title,
+          text: `Watch "${currentVideo.title}" on Yume`,
+          url,
+        });
+      } catch {
+        // User cancelled share
+      }
+    } else {
+      await navigator.clipboard.writeText(url);
+      onShowToast('Video link copied to clipboard');
+    }
+  };
+
+  return (
+    <div 
+      className={`fixed inset-0 z-50 bg-[#191919] flex flex-col overflow-hidden transition-all duration-300 ease-out ${
+        isPlayerOpen 
+          ? 'translate-y-0 opacity-100 pointer-events-auto' 
+          : 'translate-y-full opacity-0 pointer-events-none'
+      }`}
+    >
+      {/* Top Header Bar */}
+      <div className="shrink-0 h-13 px-4 sm:px-6 flex items-center justify-between bg-[#191919] border-b border-[#222222] max-w-7xl mx-auto w-full">
+        <button
+          onClick={() => {
+            triggerHaptic('selection');
+            minimizePlayer();
+          }}
+          className="p-2 -ml-1 text-[#A0A0A0] hover:text-[#F2F2F2] rounded-full active:scale-90 transition-transform"
+          aria-label="Minimize player"
+        >
+          <ChevronDown className="w-6 h-6" />
+        </button>
+
+        <span className="text-xs font-medium text-[#A0A0A0] tracking-wider uppercase">
+          Now Playing
+        </span>
+
+        <button
+          onClick={handleShare}
+          className="p-2 -mr-1 text-[#A0A0A0] hover:text-[#FF5F1F] rounded-full active:scale-90 transition-transform"
+          aria-label="Share video"
+        >
+          <Share2 className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Main Content: Responsive 2-column on desktop, single column on mobile */}
+      <div className="flex-1 overflow-y-auto overscroll-contain w-full">
+        <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-12 lg:gap-8 lg:p-6 pb-28">
+          
+          {/* Left Column: Player & Info (Full width on mobile, 7-8 cols on desktop) */}
+          <div className="lg:col-span-8 space-y-4">
+            {/* 16:9 Video Player Container */}
+            <div className="shrink-0 w-full bg-black lg:rounded-2xl lg:overflow-hidden lg:shadow-2xl">
+              <VideoPlayer 
+                videoId={currentVideo.id} 
+                onEnded={() => {
+                  if (relatedVideos.length > 0) {
+                    playVideo(relatedVideos[0]);
+                  }
+                }}
+              />
+            </div>
+
+            {/* Video Metadata & Actions */}
+            <div className="px-4 lg:px-0 space-y-4">
+              <div>
+                <h1 className="text-base sm:text-xl font-semibold text-[#F2F2F2] leading-snug">
+                  {currentVideo.title}
+                </h1>
+
+                <div className="flex items-center gap-2 mt-2 text-xs text-[#A0A0A0]">
+                  {currentVideo.viewCount && (
+                    <span className="flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-[#A0A0A0]/70" />
+                      {currentVideo.viewCount}
+                    </span>
+                  )}
+                  {currentVideo.publishedAt && (
+                    <>
+                      <span className="text-[#333333]">•</span>
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-[#A0A0A0]/70" />
+                        {formatPublishedDate(currentVideo.publishedAt)}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons Row */}
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  onClick={handleToggleSave}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold border transition-all active:scale-95 ${
+                    saved
+                      ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
+                      : 'bg-[#222222] border-[#333333] text-[#F2F2F2] hover:bg-[#292929]'
+                  }`}
+                >
+                  {saved ? <Check className="w-4 h-4 stroke-[3]" /> : <Bookmark className="w-4 h-4" />}
+                  <span>{saved ? 'Saved in Library' : 'Save Video'}</span>
+                </button>
+
+                <button
+                  onClick={handleShare}
+                  className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#222222] border border-[#333333] text-[#F2F2F2] hover:bg-[#292929] active:scale-95 transition-all"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Share</span>
+                </button>
+              </div>
+
+              {/* Channel Identity */}
+              <div className="flex items-center justify-between py-3 border-y border-[#292929]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#292929] border border-[#333333] flex items-center justify-center text-[#F2F2F2] font-semibold text-sm">
+                    {currentVideo.channelTitle.charAt(0)}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#F2F2F2]">
+                      {currentVideo.channelTitle}
+                    </h3>
+                    <p className="text-[11px] text-[#A0A0A0]">Creator</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Expandable Description Box */}
+              {currentVideo.description && (
+                <div
+                  onClick={() => setDescriptionExpanded(!descriptionExpanded)}
+                  className="bg-[#222222] border border-[#2e2e2e] rounded-xl p-3.5 text-xs cursor-pointer hover:border-[#383838] transition-colors"
+                >
+                  <p
+                    className={`text-[#A0A0A0] leading-relaxed whitespace-pre-line ${
+                      descriptionExpanded ? '' : 'line-clamp-3'
+                    }`}
+                  >
+                    {currentVideo.description}
+                  </p>
+                  <button className="mt-2 text-xs font-semibold text-[#FF5F1F] hover:underline">
+                    {descriptionExpanded ? 'Show less' : 'Show more'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Related Videos (4-5 cols on desktop, beneath on mobile) */}
+          <div className="lg:col-span-4 px-4 lg:px-0 pt-6 lg:pt-0">
+            <div className="flex items-center gap-2 mb-3.5">
+              <Sparkles className="w-4 h-4 text-[#FF5F1F]" />
+              <h3 className="text-sm font-semibold text-[#F2F2F2] tracking-tight">
+                Related Editorial
+              </h3>
+            </div>
+
+            {loadingRelated ? (
+              <div className="space-y-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex gap-3 items-center animate-pulse">
+                    <div className="w-36 aspect-video bg-[#222222] rounded-xl shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 bg-[#222222] rounded w-5/6" />
+                      <div className="h-3 bg-[#222222] rounded w-1/2" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {relatedVideos.map((video) => (
+                  <VideoCard
+                    key={video.id}
+                    video={video}
+                    variant="compact"
+                    onShowToast={onShowToast}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+};

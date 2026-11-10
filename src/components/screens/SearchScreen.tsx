@@ -1,0 +1,393 @@
+import React, { useState, useEffect } from 'react';
+import { Search, X, SlidersHorizontal, Clock, Sparkles, AlertCircle, Check } from 'lucide-react';
+import { VideoCard } from '../common/VideoCard';
+import { SkeletonCard } from '../common/SkeletonCard';
+import { EmptyState } from '../common/EmptyState';
+import { searchVideos } from '../../api/youtube';
+import { SEARCH_SUGGESTIONS } from '../../api/mockData';
+import { Video, SearchSortFilter } from '../../types';
+import { triggerHaptic } from '../../utils/haptics';
+
+interface SearchScreenProps {
+  onShowToast: (message: string) => void;
+}
+
+const SEARCH_HISTORY_KEY = 'yume_recent_searches';
+
+export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
+  const [query, setQuery] = useState('');
+  const [activeQuery, setActiveQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SearchSortFilter>('relevance');
+  const [pendingSortBy, setPendingSortBy] = useState<SearchSortFilter>('relevance');
+  const [results, setResults] = useState<Video[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string | undefined>(undefined);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const stored = localStorage.getItem(SEARCH_HISTORY_KEY);
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const saveRecentSearch = (searchTerm: string) => {
+    if (!searchTerm.trim()) return;
+    const term = searchTerm.trim();
+    setRecentSearches((prev) => {
+      const updated = [term, ...prev.filter((item) => item !== term)].slice(0, 8);
+      try {
+        localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+      } catch (e) {
+        // ignore
+      }
+      return updated;
+    });
+  };
+
+  const removeRecentSearch = (e: React.MouseEvent, term: string) => {
+    e.stopPropagation();
+    triggerHaptic('light');
+    setRecentSearches((prev) => {
+      const updated = prev.filter((t) => t !== term);
+      try {
+        localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+      } catch (e) {
+        // ignore
+      }
+      return updated;
+    });
+  };
+
+  const executeSearch = async (searchTerm: string, sort: SearchSortFilter = sortBy, pageToken?: string) => {
+    if (!searchTerm.trim()) return;
+
+    if (pageToken) {
+      setIsLoadingMore(true);
+    } else {
+      setIsLoading(true);
+      setActiveQuery(searchTerm);
+      saveRecentSearch(searchTerm);
+    }
+
+    try {
+      const res = await searchVideos(searchTerm.trim(), sort, pageToken);
+      if (pageToken) {
+        setResults((prev) => [...prev, ...res.videos]);
+      } else {
+        setResults(res.videos);
+      }
+      setNextPageToken(res.nextPageToken);
+    } catch (err) {
+      console.error('Search error:', err);
+    } finally {
+      setIsLoading(false);
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (query.trim()) {
+      triggerHaptic('light');
+      executeSearch(query);
+    }
+  };
+
+  const handleOpenFilters = () => {
+    triggerHaptic('selection');
+    setPendingSortBy(sortBy);
+    setIsBottomSheetOpen(true);
+  };
+
+  const handleApplyFilters = () => {
+    triggerHaptic('light');
+    setSortBy(pendingSortBy);
+    setIsBottomSheetOpen(false);
+    if (activeQuery) {
+      executeSearch(activeQuery, pendingSortBy);
+    }
+  };
+
+  const handleClear = () => {
+    triggerHaptic('selection');
+    setQuery('');
+    setActiveQuery('');
+    setResults([]);
+  };
+
+  return (
+    <div className="min-h-screen pb-28 pt-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        {/* Search Input Bar */}
+        <form onSubmit={handleSubmit} className="relative flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A0A0A0]" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search cinema, architecture, essays..."
+              className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-9 py-3 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={handleClear}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#A0A0A0] hover:text-[#F2F2F2]"
+                aria-label="Clear query"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Filter Bottom Sheet Trigger */}
+          <button
+            type="button"
+            onClick={handleOpenFilters}
+            className={`p-3 rounded-2xl border transition-all active:scale-95 ${
+              sortBy !== 'relevance'
+                ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
+                : 'bg-[#222222] border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#444444]'
+            }`}
+            aria-label="Search filters"
+            title="Search filters"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
+        </form>
+
+        {/* When no active query, show Search Suggestions & Recent Searches */}
+        {!activeQuery && !isLoading && (
+          <div className="mt-8 space-y-8 max-w-2xl">
+            {/* Recent Searches */}
+            {recentSearches.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-semibold text-[#F2F2F2] uppercase tracking-wider">
+                    Recent Searches
+                  </h4>
+                  <button
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setRecentSearches([]);
+                      localStorage.removeItem(SEARCH_HISTORY_KEY);
+                    }}
+                    className="text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors"
+                  >
+                    Clear All
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {recentSearches.map((term) => (
+                    <div
+                      key={term}
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setQuery(term);
+                        executeSearch(term);
+                      }}
+                      className="flex items-center justify-between py-2.5 px-3.5 bg-[#222222]/60 hover:bg-[#222222] rounded-xl cursor-pointer text-xs text-[#F2F2F2] group transition-colors"
+                    >
+                      <div className="flex items-center gap-3 truncate">
+                        <Clock className="w-3.5 h-3.5 text-[#A0A0A0] group-hover:text-[#FF5F1F] transition-colors" />
+                        <span className="truncate">{term}</span>
+                      </div>
+                      <button
+                        onClick={(e) => removeRecentSearch(e, term)}
+                        className="p-1 text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors"
+                        title="Remove term"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Suggested Exploration Queries */}
+            <div>
+              <h4 className="text-xs font-semibold text-[#F2F2F2] uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
+                <span>Suggested Explorations</span>
+              </h4>
+              <div className="flex flex-wrap gap-2.5">
+                {SEARCH_SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setQuery(suggestion);
+                      executeSearch(suggestion);
+                    }}
+                    className="px-3.5 py-2 rounded-full text-xs bg-[#222222] border border-[#2e2e2e] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#FF5F1F]/40 transition-all active:scale-95"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Search Results Feed */}
+        <div className="mt-6">
+          {isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <SkeletonCard key={i} />
+              ))}
+            </div>
+          ) : activeQuery && results.length === 0 ? (
+            <EmptyState
+              icon={AlertCircle}
+              title="No Results Found"
+              description={`We couldn't find any editorial videos matching "${activeQuery}". Try different keywords or check your connection.`}
+              actionLabel="Clear Search"
+              onAction={handleClear}
+            />
+          ) : (
+            results.length > 0 && (
+              <>
+                <div className="flex items-center justify-between text-xs text-[#A0A0A0] pb-4">
+                  <span>
+                    Results for <strong className="text-[#F2F2F2]">"{activeQuery}"</strong>
+                  </span>
+                  <button
+                    onClick={handleOpenFilters}
+                    className="flex items-center gap-1 text-[#FF5F1F] hover:underline"
+                  >
+                    <span>Sorted by {sortBy}</span>
+                    <SlidersHorizontal className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  {results.map((video) => (
+                    <VideoCard
+                      key={video.id}
+                      video={video}
+                      variant="large"
+                      onShowToast={onShowToast}
+                    />
+                  ))}
+                </div>
+
+                {nextPageToken && (
+                  <div className="pt-8 flex justify-center">
+                    <button
+                      onClick={() => executeSearch(activeQuery, sortBy, nextPageToken)}
+                      disabled={isLoadingMore}
+                      className="px-6 py-2.5 rounded-full text-xs font-semibold bg-[#222222] hover:bg-[#292929] text-[#F2F2F2] border border-[#333333] hover:border-[#FF5F1F]/50 transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      {isLoadingMore ? 'Loading more...' : 'Load More Results'}
+                    </button>
+                  </div>
+                )}
+              </>
+            )
+          )}
+        </div>
+
+      </div>
+
+      {/* Mobile-Friendly Bottom Sheet for Filters */}
+      {isBottomSheetOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex flex-col justify-end bg-black/80 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsBottomSheetOpen(false)}
+        >
+          <div 
+            className="w-full max-w-md mx-auto bg-[#222222] border-t border-[#333333] rounded-t-[22px] p-5 shadow-2xl animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Sheet Handle */}
+            <div className="w-10 h-1 bg-[#333333] rounded-full mx-auto mb-4" />
+
+            {/* Sheet Title */}
+            <div className="flex items-center justify-between pb-3 border-b border-[#2e2e2e]">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#FF5F1F]" />
+                <h3 className="text-sm font-semibold text-[#F2F2F2]">Search Filters</h3>
+              </div>
+              <button
+                onClick={() => setIsBottomSheetOpen(false)}
+                className="p-1 text-[#A0A0A0] hover:text-[#F2F2F2]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Sort Options */}
+            <div className="py-4 space-y-2">
+              <p className="text-xs font-medium text-[#A0A0A0] mb-2 uppercase tracking-wider">
+                Sort By
+              </p>
+
+              {(
+                [
+                  { id: 'relevance', title: 'Relevance', desc: 'Best matching search results' },
+                  { id: 'date', title: 'Upload Date', desc: 'Recently published editorial videos' },
+                  { id: 'viewCount', title: 'View Count', desc: 'Most viewed content' },
+                ] as const
+              ).map((option) => {
+                const isSelected = pendingSortBy === option.id;
+                return (
+                  <div
+                    key={option.id}
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setPendingSortBy(option.id);
+                    }}
+                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer border transition-all ${
+                      isSelected
+                        ? 'bg-[#292929] border-[#FF5F1F] text-[#F2F2F2]'
+                        : 'bg-[#191919] border-[#2e2e2e] text-[#A0A0A0] hover:border-[#383838]'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-semibold">{option.title}</p>
+                      <p className="text-[11px] text-[#A0A0A0] mt-0.5">{option.desc}</p>
+                    </div>
+                    {isSelected && (
+                      <div className="w-5 h-5 rounded-full bg-[#FF5F1F] flex items-center justify-center text-white shrink-0">
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Actions */}
+            <div className="pt-3 border-t border-[#2e2e2e] flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setPendingSortBy('relevance');
+                }}
+                className="px-3.5 py-2.5 rounded-xl text-xs font-medium text-[#A0A0A0] hover:text-[#F2F2F2]"
+              >
+                Reset
+              </button>
+
+              <button
+                type="button"
+                onClick={handleApplyFilters}
+                className="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-[#FF5F1F] hover:bg-[#e65115] text-white shadow-md transition-all active:scale-95"
+              >
+                Apply Filters
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

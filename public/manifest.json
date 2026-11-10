@@ -1,0 +1,25 @@
+{
+  "name": "Yume — YouTube Client",
+  "short_name": "Yume",
+  "description": "Premium editorial YouTube client for mobile",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#191919",
+  "theme_color": "#191919",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ],
+  "categories": ["entertainment", "video", "multimedia"]
+}
+
