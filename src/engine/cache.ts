@@ -5,7 +5,7 @@ interface CachedPayload {
   feed: RecommendationSections;
 }
 
-const CACHE_KEY_PREFIX = 'yume_rec_cache_';
+const CACHE_KEY_PREFIX = 'yume_rec_cache_v2_';
 const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export function getCacheKey(accountId?: string | null): string {
@@ -18,6 +18,18 @@ export function getCachedFeed(
   ttlMs: number = DEFAULT_TTL_MS
 ): RecommendationSections | null {
   try {
+    // Purge any legacy unversioned caches
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('yume_rec_cache_') && !k.startsWith('yume_rec_cache_v2_')) {
+          sessionStorage.removeItem(k);
+        }
+      }
+    } catch {
+      // Ignore storage inspection error
+    }
+
     const key = getCacheKey(accountId);
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;

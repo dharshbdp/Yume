@@ -53,37 +53,16 @@ export async function generateRecommendationFeed(
     fetchCategoryCandidates('All', forceRefresh),
   ]);
 
-  // 3. SECTION 2: From Your Subscriptions
-  let fromSubscriptionsVideos: Video[] = [];
-  if (subscribedUploads.length > 0) {
-    const { videos, updatedSeenIds } = filterAndDeduplicate(subscribedUploads, {
-      maxPerChannel: 2,
-      seenIds,
-    });
-    fromSubscriptionsVideos = videos.slice(0, 8);
-    // updatedSeenIds already updated seenIds
-  } else {
-    // If guest or no subscriptions, provide an editorial "Creator Spotlight" from primary category
-    const spotlightCandidates = (categoryPools[primaryCategory] || generalAllPool || [])
-      .filter((v) => !profile.notInterestedVideoIds.has(v.id))
-      .filter((v) => !v.channelId || !profile.hiddenChannelIds.has(v.channelId));
-
-    const { videos } = filterAndDeduplicate(spotlightCandidates, {
-      maxPerChannel: 1,
-      seenIds,
-    });
-    fromSubscriptionsVideos = videos.slice(0, 6);
-  }
-
-  // 4. SECTION 1: For You (Personalized Top Affinity)
-  // Gather broad candidate pool: all top categories + general all
-  const forYouCandidates: Video[] = [];
+  // 3. SECTION 1: For You (Personalized Top Affinity)
+  // Gather broad candidate pool: subscribed creator uploads + all top categories + general all
+  const forYouCandidates: Video[] = [...subscribedUploads];
   for (const list of Object.values(categoryPools)) {
     forYouCandidates.push(...list);
   }
   forYouCandidates.push(...generalAllPool);
 
   // Score candidate pool based on multi-factor interest profile
+  // Subscribed creator uploads receive the +35 subscription affinity boost and score at the top
   const scoredForYou = rankVideos(forYouCandidates, profile);
 
   // Filter and deduplicate with creator diversity limit (max 2 per creator)
@@ -94,6 +73,30 @@ export async function generateRecommendationFeed(
       seenIds,
     }
   );
+
+  // 4. SECTION 2: From Your Subscriptions
+  // Allocate remaining uploads from subscribed creators (deduplicated against For You)
+  let fromSubscriptionsVideos: Video[] = [];
+  if (subscribedUploads.length > 0) {
+    const { videos } = filterAndDeduplicate(subscribedUploads, {
+      maxPerChannel: 2,
+      seenIds,
+    });
+    fromSubscriptionsVideos = videos.slice(0, 8);
+  }
+  
+  if (fromSubscriptionsVideos.length === 0) {
+    // If guest or all subscribed uploads featured in For You, provide an editorial "Creator Spotlight"
+    const spotlightCandidates = (categoryPools[primaryCategory] || generalAllPool || [])
+      .filter((v) => !profile.notInterestedVideoIds.has(v.id))
+      .filter((v) => !v.channelId || !profile.hiddenChannelIds.has(v.channelId));
+
+    const { videos } = filterAndDeduplicate(spotlightCandidates, {
+      maxPerChannel: 1,
+      seenIds,
+    });
+    fromSubscriptionsVideos = videos.slice(0, 6);
+  }
 
   // 5. SECTION 3: Discover Something New (Independent & unexpected gems)
   // Prioritize novel categories outside top user categories, max 1 per channel
@@ -185,6 +188,7 @@ export async function generateRecommendationFeed(
     continueWatching: inProgressItems,
     exploreTopics: exploreShelves,
     provenance: provenanceMap,
+    subscriptionsCount: profile.subscribedChannelIds.size,
   };
 }
 

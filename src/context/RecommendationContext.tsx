@@ -71,8 +71,12 @@ export const RecommendationProvider: React.FC<{ children: ReactNode }> = ({ chil
       // Check cache first if not explicitly refreshing
       if (!forceRefresh) {
         const cached = getCachedFeed(currentAccountId);
-        if (cached) {
+        // Only accept cached feed if not authenticated OR if the cache has valid subscription data
+        if (cached && (!isAuthenticated || (typeof cached.subscriptionsCount === 'number' && cached.subscriptionsCount > 0))) {
           setFeed(cached);
+          if (typeof cached.subscriptionsCount === 'number') {
+            setSubscriptionsCount(cached.subscriptionsCount);
+          }
           setIsLoading(false);
           return;
         }

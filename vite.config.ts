@@ -7,6 +7,7 @@ function apiDevMiddleware(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (req.url && req.url.startsWith('/api/')) {
+          console.log(`[API Request] ${req.method} ${req.url}`);
           try {
             const { default: apiHandler } = await server.ssrLoadModule('/api/index.ts');
             await apiHandler(req, res);

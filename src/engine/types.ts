@@ -41,6 +41,7 @@ export interface RecommendationSections {
     videos: Video[];
   }[];
   provenance?: Record<string, VideoProvenance>;
+  subscriptionsCount?: number;
 }
 
 export type FeedbackAction = 'not_interested' | 'more_like_this' | 'hide_channel';
