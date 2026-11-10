@@ -17,6 +17,37 @@ export interface WatchHistoryItem extends Video {
   progress?: number; // In seconds
 }
 
+export interface GoogleUser {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string;
+  channelId?: string;
+  channelTitle?: string;
+  channelAvatar?: string;
+  subscriberCount?: string;
+  videoCount?: string;
+}
+
+export interface YouTubeSubscription {
+  id: string;
+  channelId: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  totalItemCount?: number;
+}
+
+export interface YouTubePlaylist {
+  id: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  itemCount: number;
+  channelTitle: string;
+  publishedAt: string;
+}
+
 export type Category = 
   | 'All'
   | 'Design'
@@ -32,7 +63,8 @@ export type SearchSortFilter = 'relevance' | 'date' | 'viewCount';
 
 export type Screen = 'home' | 'search' | 'library';
 
+export type LibraryTab = 'history' | 'saved' | 'liked' | 'playlists' | 'subscriptions';
+
 export interface SearchFilters {
   sortBy: SearchSortFilter;
 }
-

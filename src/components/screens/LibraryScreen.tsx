@@ -1,10 +1,30 @@
-import React, { useState } from 'react';
-import { History, Bookmark, Trash2, Clock, Play } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  History,
+  Bookmark,
+  Heart,
+  ListVideo,
+  Users,
+  Trash2,
+  Clock,
+  Play,
+  AlertCircle,
+  ExternalLink,
+  ChevronRight,
+} from 'lucide-react';
+import { YouTubeIcon } from '../common/YouTubeIcon';
 import { VideoCard } from '../common/VideoCard';
 import { EmptyState } from '../common/EmptyState';
+import { PlaylistModal } from '../common/PlaylistModal';
 import { useStorage } from '../../context/StorageContext';
 import { usePlayer } from '../../context/PlayerContext';
-import { Screen, Video } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import {
+  fetchMyLikedVideos,
+  fetchMyPlaylists,
+  fetchMySubscriptions,
+} from '../../api/youtubeAuthenticated';
+import { Screen, Video, LibraryTab, YouTubePlaylist, YouTubeSubscription } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 
 interface LibraryScreenProps {
@@ -16,12 +36,63 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   onSelectScreen,
   onShowToast,
 }) => {
-  const [activeTab, setActiveTab] = useState<'history' | 'saved'>('history');
+  const [activeTab, setActiveTab] = useState<LibraryTab>('history');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  // Authenticated YouTube data states
+  const [likedVideos, setLikedVideos] = useState<Video[]>([]);
+  const [isLoadingLiked, setIsLoadingLiked] = useState<boolean>(false);
+  const [likedError, setLikedError] = useState<string | null>(null);
+
+  const [playlists, setPlaylists] = useState<YouTubePlaylist[]>([]);
+  const [isLoadingPlaylists, setIsLoadingPlaylists] = useState<boolean>(false);
+  const [playlistsError, setPlaylistsError] = useState<string | null>(null);
+  const [selectedPlaylist, setSelectedPlaylist] = useState<YouTubePlaylist | null>(null);
+
+  const [subscriptions, setSubscriptions] = useState<YouTubeSubscription[]>([]);
+  const [isLoadingSubscriptions, setIsLoadingSubscriptions] = useState<boolean>(false);
+  const [subscriptionsError, setSubscriptionsError] = useState<string | null>(null);
 
   const { history, savedVideos, clearHistory, removeFromHistory, removeFromSaved } = useStorage();
   const { playVideo, currentVideo, isPlayerOpen } = usePlayer();
+  const { isAuthenticated, user, signIn } = useAuth();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
+
+  // Fetch Liked Videos when tab becomes active and user is authenticated
+  useEffect(() => {
+    if (activeTab === 'liked' && isAuthenticated && likedVideos.length === 0 && !isLoadingLiked) {
+      setIsLoadingLiked(true);
+      setLikedError(null);
+      fetchMyLikedVideos()
+        .then((res) => setLikedVideos(res.videos))
+        .catch((err) => setLikedError(err?.message || 'Failed to load liked videos'))
+        .finally(() => setIsLoadingLiked(false));
+    }
+  }, [activeTab, isAuthenticated, likedVideos.length, isLoadingLiked]);
+
+  // Fetch Playlists when tab becomes active
+  useEffect(() => {
+    if (activeTab === 'playlists' && isAuthenticated && playlists.length === 0 && !isLoadingPlaylists) {
+      setIsLoadingPlaylists(true);
+      setPlaylistsError(null);
+      fetchMyPlaylists()
+        .then((res) => setPlaylists(res.playlists))
+        .catch((err) => setPlaylistsError(err?.message || 'Failed to load playlists'))
+        .finally(() => setIsLoadingPlaylists(false));
+    }
+  }, [activeTab, isAuthenticated, playlists.length, isLoadingPlaylists]);
+
+  // Fetch Subscriptions when tab becomes active
+  useEffect(() => {
+    if (activeTab === 'subscriptions' && isAuthenticated && subscriptions.length === 0 && !isLoadingSubscriptions) {
+      setIsLoadingSubscriptions(true);
+      setSubscriptionsError(null);
+      fetchMySubscriptions()
+        .then((res) => setSubscriptions(res.subscriptions))
+        .catch((err) => setSubscriptionsError(err?.message || 'Failed to load subscriptions'))
+        .finally(() => setIsLoadingSubscriptions(false));
+    }
+  }, [activeTab, isAuthenticated, subscriptions.length, isLoadingSubscriptions]);
 
   const handleClearHistory = () => {
     triggerHaptic('medium');
@@ -42,24 +113,22 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
     onShowToast('Removed from Saved');
   };
 
-  // Recently watched: first 5 items from history
   const recentWatched = history.slice(0, 5);
 
   return (
-    <div
-      className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}
-    >
+    <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         
-        {/* Tabs Row with Refined Spacing */}
-        <div className="flex items-center justify-between border-b border-[#292929] pb-3.5">
-          <div className="flex items-center gap-2">
+        {/* Navigation Tabs Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#292929] pb-3 gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+            {/* Local Device Tabs */}
             <button
               onClick={() => {
                 triggerHaptic('selection');
                 setActiveTab('history');
               }}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === 'history'
                   ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
                   : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
@@ -74,7 +143,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                 triggerHaptic('selection');
                 setActiveTab('saved');
               }}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === 'saved'
                   ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
                   : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
@@ -83,20 +152,69 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               <Bookmark className="w-3.5 h-3.5" />
               <span>Saved ({savedVideos.length})</span>
             </button>
+
+            {/* Visual Divider */}
+            <div className="h-4 w-px bg-[#333333] mx-1 shrink-0" />
+
+            {/* Cloud YouTube Tabs */}
+            <button
+              onClick={() => {
+                triggerHaptic('selection');
+                setActiveTab('liked');
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+                activeTab === 'liked'
+                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
+                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+              }`}
+            >
+              <Heart className="w-3.5 h-3.5" />
+              <span>Liked {isAuthenticated && likedVideos.length > 0 ? `(${likedVideos.length})` : ''}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                triggerHaptic('selection');
+                setActiveTab('playlists');
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+                activeTab === 'playlists'
+                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
+                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+              }`}
+            >
+              <ListVideo className="w-3.5 h-3.5" />
+              <span>Playlists {isAuthenticated && playlists.length > 0 ? `(${playlists.length})` : ''}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                triggerHaptic('selection');
+                setActiveTab('subscriptions');
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+                activeTab === 'subscriptions'
+                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
+                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Subscriptions {isAuthenticated && subscriptions.length > 0 ? `(${subscriptions.length})` : ''}</span>
+            </button>
           </div>
 
-          {/* Clear History Button */}
+          {/* Clear History Button (Only for History Tab) */}
           {activeTab === 'history' && history.length > 0 && (
             <button
               onClick={() => {
                 triggerHaptic('selection');
                 setShowClearConfirm(true);
               }}
-              className="flex items-center gap-1 text-xs text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors p-1"
+              className="flex items-center gap-1 text-xs text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors p-1 shrink-0 self-end sm:self-auto"
               title="Clear all watch history"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear All</span>
+              <span>Clear History</span>
             </button>
           )}
         </div>
@@ -127,7 +245,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
         )}
 
-        {/* History Tab View */}
+        {/* TAB 1: HISTORY (LOCAL) */}
         {activeTab === 'history' && (
           <div className="mt-5 space-y-8">
             {history.length === 0 ? (
@@ -150,7 +268,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                       </h3>
                     </div>
 
-                    <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
+                    <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
                       {recentWatched.map((video) => (
                         <div
                           key={`recent-${video.id}`}
@@ -222,7 +340,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
         )}
 
-        {/* Saved Videos Tab View */}
+        {/* TAB 2: SAVED (LOCAL BOOKMARKS) */}
         {activeTab === 'saved' && (
           <div className="mt-5">
             {savedVideos.length === 0 ? (
@@ -248,6 +366,296 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB 3: LIKED VIDEOS (YOUTUBE ACCOUNT) */}
+        {activeTab === 'liked' && (
+          <div className="mt-5">
+            {!isAuthenticated ? (
+              <div className="bg-[#222222] border border-[#333333] rounded-2xl p-6 text-center max-w-md mx-auto my-8 space-y-4 shadow-sm">
+                <div className="w-12 h-12 rounded-full bg-[#292929] border border-[#3a3a3a] flex items-center justify-center mx-auto text-[#FF5F1F]">
+                  <Heart className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-[#F2F2F2]">
+                    Sync Your Liked Videos
+                  </h3>
+                  <p className="text-xs text-[#A0A0A0] leading-relaxed">
+                    Connect your Google account to access your personal YouTube liked videos directly inside Yume.
+                  </p>
+                </div>
+                <button
+                  onClick={() => signIn('consent')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#F2F2F2] text-[#191919] hover:bg-white transition-all shadow-md active:scale-95"
+                >
+                  <YouTubeIcon className="w-4 h-4 text-[#FF5F1F]" />
+                  <span>Connect with Google</span>
+                </button>
+              </div>
+            ) : isLoadingLiked ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                {[...Array(8)].map((_, i) => (
+                  <div key={i} className="animate-pulse space-y-3">
+                    <div className="aspect-video bg-[#222222] rounded-xl" />
+                    <div className="h-3.5 bg-[#292929] rounded w-5/6" />
+                    <div className="h-3 bg-[#292929] rounded w-1/2" />
+                  </div>
+                ))}
+              </div>
+            ) : likedError ? (
+              <div className="py-12 text-center space-y-3 text-rose-400">
+                <AlertCircle className="w-8 h-8 mx-auto" />
+                <p className="text-xs">{likedError}</p>
+                <button
+                  onClick={() => {
+                    setLikedVideos([]);
+                    setIsLoadingLiked(false);
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#222222] border border-[#333333] text-[#F2F2F2] hover:border-[#FF5F1F]"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : likedVideos.length === 0 ? (
+              <EmptyState
+                icon={Heart}
+                title="No Liked Videos Found"
+                description="Videos you like on YouTube will appear in this section."
+                actionLabel="Explore Editorial Feed"
+                onAction={() => onSelectScreen('home')}
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#A0A0A0] uppercase tracking-wider">
+                    Liked on YouTube ({likedVideos.length})
+                  </h3>
+                  <span className="text-[11px] text-[#A0A0A0]/70 font-mono">
+                    Synced with {user?.email}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                  {likedVideos.map((video) => (
+                    <VideoCard
+                      key={video.id}
+                      video={video}
+                      variant="large"
+                      onShowToast={onShowToast}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: PLAYLISTS (YOUTUBE ACCOUNT) */}
+        {activeTab === 'playlists' && (
+          <div className="mt-5">
+            {!isAuthenticated ? (
+              <div className="bg-[#222222] border border-[#333333] rounded-2xl p-6 text-center max-w-md mx-auto my-8 space-y-4 shadow-sm">
+                <div className="w-12 h-12 rounded-full bg-[#292929] border border-[#3a3a3a] flex items-center justify-center mx-auto text-[#FF5F1F]">
+                  <ListVideo className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-[#F2F2F2]">
+                    Access Your YouTube Playlists
+                  </h3>
+                  <p className="text-xs text-[#A0A0A0] leading-relaxed">
+                    Sign in to browse, open, and stream your custom playlists in Yume's mobile-first player.
+                  </p>
+                </div>
+                <button
+                  onClick={() => signIn('consent')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#F2F2F2] text-[#191919] hover:bg-white transition-all shadow-md active:scale-95"
+                >
+                  <YouTubeIcon className="w-4 h-4 text-[#FF5F1F]" />
+                  <span>Connect with Google</span>
+                </button>
+              </div>
+            ) : isLoadingPlaylists ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="animate-pulse space-y-3">
+                    <div className="aspect-video bg-[#222222] rounded-xl" />
+                    <div className="h-3.5 bg-[#292929] rounded w-4/5" />
+                    <div className="h-3 bg-[#292929] rounded w-1/3" />
+                  </div>
+                ))}
+              </div>
+            ) : playlistsError ? (
+              <div className="py-12 text-center space-y-3 text-rose-400">
+                <AlertCircle className="w-8 h-8 mx-auto" />
+                <p className="text-xs">{playlistsError}</p>
+              </div>
+            ) : playlists.length === 0 ? (
+              <EmptyState
+                icon={ListVideo}
+                title="No Playlists Found"
+                description="Playlists created on your YouTube account will show up here."
+                actionLabel="Explore Feed"
+                onAction={() => onSelectScreen('home')}
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#A0A0A0] uppercase tracking-wider">
+                    Your YouTube Playlists ({playlists.length})
+                  </h3>
+                  <span className="text-[11px] text-[#A0A0A0]/70 font-mono">
+                    Synced with {user?.email}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                  {playlists.map((playlist) => (
+                    <div
+                      key={playlist.id}
+                      onClick={() => {
+                        triggerHaptic('light');
+                        setSelectedPlaylist(playlist);
+                      }}
+                      className="bg-[#222222] border border-[#2e2e2e] rounded-xl overflow-hidden group cursor-pointer hover:border-[#FF5F1F]/40 transition-all flex flex-col shadow-sm"
+                    >
+                      <div className="relative aspect-video bg-[#191919] overflow-hidden">
+                        {playlist.thumbnailUrl ? (
+                          <img
+                            src={playlist.thumbnailUrl}
+                            alt={playlist.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#A0A0A0]">
+                            <ListVideo className="w-8 h-8" />
+                          </div>
+                        )}
+                        <span className="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-[10px] font-semibold text-white px-2 py-0.5 rounded-md flex items-center gap-1 border border-white/10">
+                          <ListVideo className="w-3 h-3 text-[#FF5F1F]" />
+                          <span>{playlist.itemCount}</span>
+                        </span>
+                      </div>
+
+                      <div className="p-3.5 flex-1 flex flex-col justify-between">
+                        <div>
+                          <h4 className="text-xs font-semibold text-[#F2F2F2] line-clamp-2 group-hover:text-[#FF5F1F] transition-colors leading-snug">
+                            {playlist.title}
+                          </h4>
+                          <p className="text-[11px] text-[#A0A0A0] mt-1 truncate">
+                            {playlist.channelTitle}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 pt-2 border-t border-[#292929] flex items-center justify-between text-[11px] text-[#A0A0A0]">
+                          <span>Open Playlist</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[#A0A0A0] group-hover:text-[#FF5F1F] group-hover:translate-x-0.5 transition-all" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: SUBSCRIPTIONS (YOUTUBE ACCOUNT) */}
+        {activeTab === 'subscriptions' && (
+          <div className="mt-5">
+            {!isAuthenticated ? (
+              <div className="bg-[#222222] border border-[#333333] rounded-2xl p-6 text-center max-w-md mx-auto my-8 space-y-4 shadow-sm">
+                <div className="w-12 h-12 rounded-full bg-[#292929] border border-[#3a3a3a] flex items-center justify-center mx-auto text-[#FF5F1F]">
+                  <Users className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-[#F2F2F2]">
+                    Sync Your Subscribed Channels
+                  </h3>
+                  <p className="text-xs text-[#A0A0A0] leading-relaxed">
+                    Connect your account to view your subscribed YouTube channels in Yume.
+                  </p>
+                </div>
+                <button
+                  onClick={() => signIn('consent')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#F2F2F2] text-[#191919] hover:bg-white transition-all shadow-md active:scale-95"
+                >
+                  <YouTubeIcon className="w-4 h-4 text-[#FF5F1F]" />
+                  <span>Connect with Google</span>
+                </button>
+              </div>
+            ) : isLoadingSubscriptions ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
+                {[...Array(12)].map((_, i) => (
+                  <div key={i} className="animate-pulse bg-[#222222] p-4 rounded-xl flex flex-col items-center space-y-2">
+                    <div className="w-14 h-14 rounded-full bg-[#292929]" />
+                    <div className="h-3 bg-[#292929] rounded w-3/4" />
+                  </div>
+                ))}
+              </div>
+            ) : subscriptionsError ? (
+              <div className="py-12 text-center space-y-3 text-rose-400">
+                <AlertCircle className="w-8 h-8 mx-auto" />
+                <p className="text-xs">{subscriptionsError}</p>
+              </div>
+            ) : subscriptions.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="No Subscriptions Found"
+                description="Channels you subscribe to on YouTube will be listed here."
+                actionLabel="Explore Feed"
+                onAction={() => onSelectScreen('home')}
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#A0A0A0] uppercase tracking-wider">
+                    Subscribed Channels ({subscriptions.length})
+                  </h3>
+                  <span className="text-[11px] text-[#A0A0A0]/70 font-mono">
+                    Synced with {user?.email}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 sm:gap-4">
+                  {subscriptions.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="bg-[#222222] border border-[#2e2e2e] hover:border-[#FF5F1F]/40 rounded-xl p-3.5 flex flex-col items-center text-center group transition-all"
+                    >
+                      <div className="w-14 h-14 rounded-full overflow-hidden bg-[#191919] border border-[#333333] mb-2.5 shrink-0 group-hover:scale-105 transition-transform">
+                        {sub.thumbnailUrl ? (
+                          <img
+                            src={sub.thumbnailUrl}
+                            alt={sub.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#A0A0A0]">
+                            <YouTubeIcon className="w-6 h-6" />
+                          </div>
+                        )}
+                      </div>
+
+                      <h4 className="text-xs font-semibold text-[#F2F2F2] line-clamp-1 group-hover:text-[#FF5F1F] transition-colors w-full">
+                        {sub.title}
+                      </h4>
+                      <p className="text-[10px] text-[#A0A0A0] line-clamp-1 mt-0.5">
+                        {sub.totalItemCount ? `${sub.totalItemCount} uploads` : 'Channel'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Selected Playlist Modal */}
+        {selectedPlaylist && (
+          <PlaylistModal
+            playlist={selectedPlaylist}
+            onClose={() => setSelectedPlaylist(null)}
+            onShowToast={onShowToast}
+          />
         )}
 
       </div>

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { StorageProvider } from './context/StorageContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
+import { AuthProvider } from './context/AuthContext';
 import { Header } from './components/common/Header';
 import { BottomNav } from './components/common/BottomNav';
 import { ApiKeyModal } from './components/common/ApiKeyModal';
+import { AccountModal } from './components/common/AccountModal';
 import { Toast } from './components/common/Toast';
 import { PlayerSheet } from './components/player/PlayerSheet';
 import { MiniPlayer } from './components/player/MiniPlayer';
@@ -15,6 +17,7 @@ import { Screen } from './types';
 const AppContent: React.FC = () => {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [keyVersion, setKeyVersion] = useState(0);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
@@ -54,7 +57,11 @@ const AppContent: React.FC = () => {
   // Android hardware / gesture back button handling
   useEffect(() => {
     const handlePopState = () => {
-      if (isPlayerOpen) {
+      if (isAccountModalOpen) {
+        setIsAccountModalOpen(false);
+      } else if (isApiKeyModalOpen) {
+        setIsApiKeyModalOpen(false);
+      } else if (isPlayerOpen) {
         minimizePlayer();
       } else if (currentScreen !== 'home') {
         setCurrentScreen('home');
@@ -63,59 +70,68 @@ const AppContent: React.FC = () => {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isPlayerOpen, currentScreen, minimizePlayer]);
+  }, [isPlayerOpen, isAccountModalOpen, isApiKeyModalOpen, currentScreen, minimizePlayer]);
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
-      {/* Top Header */}
-      <Header
-        currentScreen={currentScreen}
-        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-        onSelectScreen={(screen) => setCurrentScreen(screen)}
-        installPrompt={installPrompt}
-        onInstallApp={handleInstallApp}
-      />
+    <AuthProvider onAuthToast={showToast}>
+      <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
+        {/* Top Header */}
+        <Header
+          currentScreen={currentScreen}
+          onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+          onOpenAccountModal={() => setIsAccountModalOpen(true)}
+          onSelectScreen={(screen) => setCurrentScreen(screen)}
+          installPrompt={installPrompt}
+          onInstallApp={handleInstallApp}
+        />
 
-      {/* Screen Views */}
-      <main className="flex-1 w-full">
-        {currentScreen === 'home' && (
-          <HomeScreen key={keyVersion} onShowToast={showToast} />
-        )}
-        {currentScreen === 'search' && (
-          <SearchScreen key={keyVersion} onShowToast={showToast} />
-        )}
-        {currentScreen === 'library' && (
-          <LibraryScreen
-            onSelectScreen={(screen) => setCurrentScreen(screen)}
-            onShowToast={showToast}
-          />
-        )}
-      </main>
+        {/* Screen Views */}
+        <main className="flex-1 w-full">
+          {currentScreen === 'home' && (
+            <HomeScreen key={keyVersion} onShowToast={showToast} />
+          )}
+          {currentScreen === 'search' && (
+            <SearchScreen key={keyVersion} onShowToast={showToast} />
+          )}
+          {currentScreen === 'library' && (
+            <LibraryScreen
+              onSelectScreen={(screen) => setCurrentScreen(screen)}
+              onShowToast={showToast}
+            />
+          )}
+        </main>
 
-      {/* Floating MiniPlayer when video is active but player sheet is minimized */}
-      <MiniPlayer />
+        {/* Floating MiniPlayer when video is active but player sheet is minimized */}
+        <MiniPlayer />
 
-      {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
-      <PlayerSheet onShowToast={showToast} />
+        {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
+        <PlayerSheet onShowToast={showToast} />
 
-      {/* Bottom Navigation */}
-      <BottomNav
-        currentScreen={currentScreen}
-        onSelectScreen={(screen) => {
-          setCurrentScreen(screen);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+        {/* Bottom Navigation */}
+        <BottomNav
+          currentScreen={currentScreen}
+          onSelectScreen={(screen) => {
+            setCurrentScreen(screen);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
 
-      {/* Modals & Toasts */}
-      <ApiKeyModal
-        isOpen={isApiKeyModalOpen}
-        onClose={() => setIsApiKeyModalOpen(false)}
-        onKeyUpdated={handleKeyUpdated}
-      />
+        {/* Modals & Toasts */}
+        <ApiKeyModal
+          isOpen={isApiKeyModalOpen}
+          onClose={() => setIsApiKeyModalOpen(false)}
+          onKeyUpdated={handleKeyUpdated}
+        />
 
-      <Toast message={toastMessage} onClear={() => setToastMessage(null)} />
-    </div>
+        <AccountModal
+          isOpen={isAccountModalOpen}
+          onClose={() => setIsAccountModalOpen(false)}
+          onShowToast={showToast}
+        />
+
+        <Toast message={toastMessage} onClear={() => setToastMessage(null)} />
+      </div>
+    </AuthProvider>
   );
 };
 
