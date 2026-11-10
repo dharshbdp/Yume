@@ -121,3 +121,4 @@ export function buildUserProfile(params: {
     lastUpdated: Date.now(),
   };
 }
+

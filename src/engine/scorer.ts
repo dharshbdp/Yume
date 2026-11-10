@@ -96,3 +96,4 @@ export function rankVideos(videos: Video[], profile: UserInterestProfile): Score
     .filter((sv) => sv.score > -Infinity)
     .sort((a, b) => b.score - a.score);
 }
+

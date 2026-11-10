@@ -38,3 +38,4 @@ export interface RecommendationSections {
 }
 
 export type FeedbackAction = 'not_interested' | 'more_like_this' | 'hide_channel';
+
