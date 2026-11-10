@@ -1,5 +1,6 @@
 import { UserInterestProfile, RecommendationFeedback } from './types';
 import { Video, WatchHistoryItem, Category } from '../types';
+import { TelemetryEvent, loadTelemetryEvents, computeTelemetryAffinities } from './telemetry';
 
 export const CATEGORY_KEYWORDS: Record<Category, string[]> = {
   All: [],
@@ -41,6 +42,7 @@ export function buildUserProfile(params: {
   savedVideos: Video[];
   subscribedChannelIds?: string[];
   feedback: RecommendationFeedback;
+  telemetryEvents?: TelemetryEvent[];
 }): UserInterestProfile {
   const {
     accountId = 'guest',
@@ -48,6 +50,7 @@ export function buildUserProfile(params: {
     savedVideos = [],
     subscribedChannelIds = [],
     feedback,
+    telemetryEvents,
   } = params;
 
   const categoryScores: Record<string, number> = {
@@ -108,6 +111,18 @@ export function buildUserProfile(params: {
     const detected = inferCategoryFromText(kw);
     if (detected && detected !== 'All') {
       categoryScores[detected] = (categoryScores[detected] || 1.0) + 2.0;
+    }
+  }
+
+  // 5. Incorporate behavioural learning telemetry
+  const effectiveTelemetry = telemetryEvents ?? loadTelemetryEvents(accountId);
+  if (effectiveTelemetry && effectiveTelemetry.length > 0) {
+    const telemetryAffinities = computeTelemetryAffinities(effectiveTelemetry, now);
+    for (const [chId, adj] of Object.entries(telemetryAffinities.channelAdjustments)) {
+      channelAffinity[chId] = Math.max(0, (channelAffinity[chId] || 0) + adj);
+    }
+    for (const [cat, adj] of Object.entries(telemetryAffinities.categoryAdjustments)) {
+      categoryScores[cat] = Math.max(0.2, (categoryScores[cat] || 1.0) + adj);
     }
   }
 

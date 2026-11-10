@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ExternalLink } from 'lucide-react';
 import { usePlayer } from '../../context/PlayerContext';
 import { useStorage } from '../../context/StorageContext';
+import { useAuth } from '../../context/AuthContext';
+import { recordTelemetryEvent } from '../../engine/telemetry';
 
 interface VideoPlayerProps {
   videoId: string;
@@ -19,6 +21,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
   const containerRef = useRef<HTMLDivElement>(null);
   const playerInstanceRef = useRef<any>(null);
   const { 
+    currentVideo,
     setIsPlaying, 
     playerRef, 
     resumePosition, 
@@ -26,9 +29,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
     setDuration 
   } = usePlayer();
   const { savePlaybackPosition } = useStorage();
+  const { user } = useAuth();
+  const accountId = user?.id || 'guest';
 
   const [isReady, setIsReady] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+  const dwellSecondsRef = useRef(0);
+  const hasStartedRef = useRef(false);
+  const hasCompletedRef = useRef(false);
+  const isPlayingRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -36,6 +46,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
 
     setPlaybackError(null);
     setIsReady(false);
+    dwellSecondsRef.current = 0;
+    hasStartedRef.current = false;
+    hasCompletedRef.current = false;
+    isPlayingRef.current = false;
 
     const startTimeTracker = (player: any) => {
       if (timeInterval) clearInterval(timeInterval);
@@ -48,6 +62,30 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
             if (typeof current === 'number') {
               setCurrentTime(current);
               if (dur > 0) setDuration(dur);
+              
+              if (isPlayingRef.current) {
+                dwellSecondsRef.current += 1;
+              }
+
+              // Check completion (> 85%)
+              if (dur > 0 && !hasCompletedRef.current) {
+                const completionRate = current / dur;
+                if (completionRate >= 0.85) {
+                  hasCompletedRef.current = true;
+                  recordTelemetryEvent(accountId, {
+                    eventType: 'watch_complete',
+                    videoId,
+                    channelId: currentVideo?.channelId,
+                    channelTitle: currentVideo?.channelTitle,
+                    surface: 'long_form',
+                    dwellSeconds: dwellSecondsRef.current,
+                    durationSeconds: dur,
+                    progressSeconds: current,
+                    completionRate,
+                  });
+                }
+              }
+
               // Save periodically every ~2 seconds
               if (current > 3) {
                 savePlaybackPosition(videoId, current);
@@ -121,9 +159,22 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
             if (!isMounted) return;
             // 1: Playing, 2: Paused, 0: Ended
             if (event.data === 1) {
+              isPlayingRef.current = true;
               setIsPlaying(true);
               startTimeTracker(event.target);
+
+              if (!hasStartedRef.current) {
+                hasStartedRef.current = true;
+                recordTelemetryEvent(accountId, {
+                  eventType: 'watch_start',
+                  videoId,
+                  channelId: currentVideo?.channelId,
+                  channelTitle: currentVideo?.channelTitle,
+                  surface: 'long_form',
+                });
+              }
             } else if (event.data === 2) {
+              isPlayingRef.current = false;
               setIsPlaying(false);
               if (timeInterval) {
                 clearInterval(timeInterval);
@@ -134,10 +185,23 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
                 savePlaybackPosition(videoId, current);
               }
             } else if (event.data === 0) {
+              isPlayingRef.current = false;
               setIsPlaying(false);
               if (timeInterval) {
                 clearInterval(timeInterval);
                 timeInterval = null;
+              }
+              if (!hasCompletedRef.current) {
+                hasCompletedRef.current = true;
+                recordTelemetryEvent(accountId, {
+                  eventType: 'watch_complete',
+                  videoId,
+                  channelId: currentVideo?.channelId,
+                  channelTitle: currentVideo?.channelTitle,
+                  surface: 'long_form',
+                  dwellSeconds: dwellSecondsRef.current,
+                  completionRate: 1.0,
+                });
               }
               // Video ended, reset position to start
               savePlaybackPosition(videoId, 0);
@@ -176,6 +240,23 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
     return () => {
       isMounted = false;
       if (timeInterval) clearInterval(timeInterval);
+
+      // Skip detection: Video was started, never reached 85% completion, and was abandoned in <= 10s
+      if (
+        hasStartedRef.current &&
+        !hasCompletedRef.current &&
+        dwellSecondsRef.current > 0 &&
+        dwellSecondsRef.current <= 10
+      ) {
+        recordTelemetryEvent(accountId, {
+          eventType: 'skip',
+          videoId,
+          channelId: currentVideo?.channelId,
+          channelTitle: currentVideo?.channelTitle,
+          surface: 'long_form',
+          dwellSeconds: dwellSecondsRef.current,
+        });
+      }
     };
   }, [videoId, resumePosition]);
 
