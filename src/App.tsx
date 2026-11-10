@@ -66,7 +66,7 @@ const AppContent: React.FC = () => {
   }, [isPlayerOpen, currentScreen, minimizePlayer]);
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative overflow-x-hidden flex flex-col">
+    <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
       {/* Top Header */}
       <Header
         currentScreen={currentScreen}

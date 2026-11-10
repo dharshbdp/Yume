@@ -13,8 +13,6 @@ interface HomeScreenProps {
   onShowToast: (message: string) => void;
 }
 
-const PULL_THRESHOLD = 65;
-
 export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
   const [selectedCategory, setSelectedCategory] = useState<Category>('All');
   const [videos, setVideos] = useState<Video[]>([]);
@@ -26,11 +24,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
   const { currentVideo, isPlayerOpen } = usePlayer();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
-
-  // Pull-to-refresh state
-  const [pullDistance, setPullDistance] = useState(0);
-  const touchStartY = useRef(0);
-  const isPulling = useRef(false);
 
   // Infinite scroll observer
   const observerTarget = useRef<HTMLDivElement>(null);
@@ -60,7 +53,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
       setIsLoading(false);
       setIsLoadingMore(false);
       setIsRefreshing(false);
-      setPullDistance(0);
     }
   };
 
@@ -78,45 +70,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
       loadFeed(selectedCategory, nextPageToken);
     }
   }, [isLoadingMore, nextPageToken, isLoading, selectedCategory]);
-
-  // Touch event handlers for mobile pull-to-refresh
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (window.scrollY <= 1) {
-      touchStartY.current = e.touches[0].clientY;
-      isPulling.current = true;
-    } else {
-      isPulling.current = false;
-    }
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!isPulling.current || isRefreshing) return;
-    const currentY = e.touches[0].clientY;
-    const diff = currentY - touchStartY.current;
-
-    // If swiping upwards, user is scrolling down through videos - cancel pull gesture immediately
-    if (diff < 0) {
-      isPulling.current = false;
-      if (pullDistance > 0) setPullDistance(0);
-      return;
-    }
-
-    if (diff > 8 && window.scrollY <= 1) {
-      const dampened = Math.min((diff - 8) * 0.4, 80);
-      setPullDistance(dampened);
-    }
-  };
-
-  const handleTouchEnd = () => {
-    if (!isPulling.current || isRefreshing) return;
-    isPulling.current = false;
-
-    if (pullDistance >= PULL_THRESHOLD) {
-      handleRefresh();
-    } else {
-      setPullDistance(0);
-    }
-  };
 
   // Infinite scroll intersection observer
   useEffect(() => {
@@ -141,31 +94,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
       className={`min-h-screen relative w-full ${
         hasMiniPlayer ? 'pb-36' : 'pb-24'
       }`}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      style={{ touchAction: 'pan-y' }}
     >
-      {/* Visual Pull-To-Refresh Indicator */}
-      <div
-        className="w-full flex items-center justify-center overflow-hidden transition-all duration-200 pointer-events-none"
-        style={{
-          height: `${pullDistance}px`,
-          opacity: pullDistance > 10 ? Math.min(pullDistance / PULL_THRESHOLD, 1) : 0,
-        }}
-      >
-        <div className="flex items-center gap-2 bg-[#222222] border border-[#333333] px-3.5 py-1.5 rounded-full shadow-lg">
-          <RefreshCw
-            className={`w-3.5 h-3.5 text-[#FF5F1F] ${
-              pullDistance >= PULL_THRESHOLD || isRefreshing ? 'animate-spin' : ''
-            }`}
-          />
-          <span className="text-[11px] font-medium text-[#F2F2F2]">
-            {pullDistance >= PULL_THRESHOLD ? 'Release to refresh' : 'Pull to refresh'}
-          </span>
-        </div>
-      </div>
-
       {/* Category Filter Bar (Horizontally scrollable) */}
       <CategoryPills
         selectedCategory={selectedCategory}

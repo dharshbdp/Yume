@@ -48,7 +48,6 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   return (
     <div
       className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}
-      style={{ touchAction: 'pan-y' }}
     >
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         
@@ -165,7 +164,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                             <img
                               src={video.thumbnailUrl}
                               alt={video.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              draggable={false}
+                              className="w-full h-full object-cover pointer-events-none select-none group-hover:scale-105 transition-transform duration-300"
                             />
                             <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                               <div className="w-8 h-8 rounded-full bg-[#191919]/80 backdrop-blur-md flex items-center justify-center">

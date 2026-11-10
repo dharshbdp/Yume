@@ -54,7 +54,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     return (
       <div
         onClick={handleCardClick}
-        className="flex gap-3 items-center group cursor-pointer active:scale-[0.99] transition-all duration-200 p-2 rounded-[14px] hover:bg-[#222222]/80"
+        className="flex gap-3 items-center group cursor-pointer p-2 rounded-[14px] hover:bg-[#222222]/80"
       >
         {/* Compact 16:9 Thumbnail */}
         <div className="relative w-36 aspect-video shrink-0 rounded-[12px] overflow-hidden bg-[#222222]">
@@ -114,11 +114,10 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   return (
     <article
       onClick={handleCardClick}
-      className="group cursor-pointer transition-all duration-200 flex flex-col touch-pan-y select-none"
-      style={{ touchAction: 'pan-y' }}
+      className="group cursor-pointer flex flex-col w-full"
     >
       {/* Cinematic 16:9 Thumbnail Container */}
-      <div className="relative aspect-video w-full rounded-[15px] overflow-hidden bg-[#222222] shadow-sm select-none">
+      <div className="relative aspect-video w-full rounded-[15px] overflow-hidden bg-[#222222] shadow-sm">
         <img
           src={video.thumbnailUrl}
           alt={video.title}
@@ -128,22 +127,22 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         />
 
         {/* Subtle dark gradient overlay on hover */}
-        <div className="absolute inset-0 bg-black/10 group-hover:bg-black/25 transition-colors duration-200 flex items-center justify-center">
-          <div className="w-11 h-11 rounded-full bg-[#191919]/85 backdrop-blur-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 shadow-md group-hover:scale-105">
+        <div className="absolute inset-0 bg-black/10 group-hover:bg-black/25 transition-colors duration-200 flex items-center justify-center pointer-events-none">
+          <div className="w-11 h-11 rounded-full bg-[#191919]/85 backdrop-blur-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 shadow-md group-hover:scale-105 pointer-events-none">
             <Play className="w-5 h-5 text-[#F2F2F2] fill-[#F2F2F2] ml-0.5" />
           </div>
         </div>
 
         {/* Duration badge */}
         {video.duration && (
-          <span className="absolute bottom-2.5 right-2.5 bg-black/80 backdrop-blur-sm text-[11px] font-semibold text-[#F2F2F2] px-1.5 py-0.5 rounded-md tracking-wider">
+          <span className="absolute bottom-2.5 right-2.5 bg-black/80 backdrop-blur-sm text-[11px] font-semibold text-[#F2F2F2] px-1.5 py-0.5 rounded-md tracking-wider pointer-events-none">
             {video.duration}
           </span>
         )}
 
         {/* Resume progress bar */}
         {hasProgress && (
-          <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-black/60 z-10">
+          <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-black/60 z-10 pointer-events-none">
             <div
               className="h-full bg-[#FF5F1F]"
               style={{
@@ -154,7 +153,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         )}
 
         {/* Action Top Right (Bookmark or Remove) */}
-        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 pointer-events-auto">
           {onRemove ? (
             <button
               onClick={handleRemoveClick}

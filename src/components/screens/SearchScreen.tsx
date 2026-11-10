@@ -140,7 +140,6 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
   return (
     <div
       className={`min-h-screen relative w-full ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}
-      style={{ touchAction: 'pan-y' }}
     >
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         
