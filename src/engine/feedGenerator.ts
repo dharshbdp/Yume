@@ -17,6 +17,27 @@ export interface GenerateFeedParams {
   forceRefresh?: boolean;
 }
 
+// Strict content filter for the regular Home feed:
+// Disallows Shorts, Live streams, upcoming premieres, channels, and playlists
+export function isEligibleLongForm(v: Video): boolean {
+  if (
+    v.contentKind === 'short' ||
+    v.contentKind === 'live' ||
+    v.contentKind === 'upcoming' ||
+    v.contentKind === 'playlist' ||
+    v.contentKind === 'channel'
+  ) {
+    return false;
+  }
+  if (v.title && v.title.toLowerCase().includes('#shorts')) {
+    return false;
+  }
+  if (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) {
+    return false;
+  }
+  return true;
+}
+
 export async function generateRecommendationFeed(
   params: GenerateFeedParams
 ): Promise<RecommendationSections> {
@@ -28,6 +49,7 @@ export async function generateRecommendationFeed(
   // 1. SECTION 4: Continue Watching (in-progress items)
   // We process this first so in-progress videos aren't duplicated in other shelves
   const inProgressItems = history
+    .filter(isEligibleLongForm)
     .filter((item) => typeof item.progress === 'number' && item.progress > 5)
     .filter((item) => !profile.notInterestedVideoIds.has(item.id))
     .filter((item) => !item.channelId || !profile.hiddenChannelIds.has(item.channelId))
@@ -56,15 +78,15 @@ export async function generateRecommendationFeed(
   // 3. SECTION 1: For You (Personalized Top Affinity)
   // Candidate pool: verified subscribed uploads (filtered strictly by exact channel ID in profile.subscribedChannelIds)
   // + user top category pools + general catalog
-  const verifiedSubscribedUploads = subscribedUploads.filter(
-    (v) => v.channelId && profile.subscribedChannelIds.has(v.channelId)
-  );
+  const verifiedSubscribedUploads = subscribedUploads
+    .filter(isEligibleLongForm)
+    .filter((v) => v.channelId && profile.subscribedChannelIds.has(v.channelId));
 
   const forYouCandidates: Video[] = [...verifiedSubscribedUploads];
   for (const list of Object.values(categoryPools)) {
-    forYouCandidates.push(...list);
+    forYouCandidates.push(...list.filter(isEligibleLongForm));
   }
-  forYouCandidates.push(...generalAllPool);
+  forYouCandidates.push(...generalAllPool.filter(isEligibleLongForm));
 
   // Score candidate pool based on multi-factor interest profile
   // Only exact subscribedChannelIds matches receive the +35 subscription boost
@@ -94,6 +116,7 @@ export async function generateRecommendationFeed(
   // Only guest mode may display an editorial "Creator Spotlight".
   if (fromSubscriptionsVideos.length === 0 && !isAuthenticated) {
     const spotlightCandidates = (categoryPools[primaryCategory] || generalAllPool || [])
+      .filter(isEligibleLongForm)
       .filter((v) => !profile.notInterestedVideoIds.has(v.id))
       .filter((v) => !v.channelId || !profile.hiddenChannelIds.has(v.channelId));
 
@@ -106,11 +129,13 @@ export async function generateRecommendationFeed(
 
   // 5. SECTION 3: Discover Something New (Independent & unexpected gems)
   // Prioritize novel categories outside top user categories, max 1 per channel
-  const discoverCandidates = discoverPool.filter(
-    (v) =>
-      !profile.notInterestedVideoIds.has(v.id) &&
-      (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
-  );
+  const discoverCandidates = discoverPool
+    .filter(isEligibleLongForm)
+    .filter(
+      (v) =>
+        !profile.notInterestedVideoIds.has(v.id) &&
+        (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
+    );
 
   const { videos: discoverNewVideos } = filterAndDeduplicate(discoverCandidates, {
     maxPerChannel: 1, // Strict 1 per creator for maximum perspective diversity
@@ -127,11 +152,13 @@ export async function generateRecommendationFeed(
 
   for (const cat of topicChoices) {
     const catCandidates = categoryPools[cat] || (await fetchCategoryCandidates(cat, forceRefresh));
-    const validCandidates = catCandidates.filter(
-      (v) =>
-        !profile.notInterestedVideoIds.has(v.id) &&
-        (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
-    );
+    const validCandidates = catCandidates
+      .filter(isEligibleLongForm)
+      .filter(
+        (v) =>
+          !profile.notInterestedVideoIds.has(v.id) &&
+          (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
+      );
 
     const { videos: shelfVideos } = filterAndDeduplicate(validCandidates, {
       maxPerChannel: 2,

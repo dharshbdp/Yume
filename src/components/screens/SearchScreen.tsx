@@ -3,7 +3,7 @@ import { Search, X, SlidersHorizontal, Clock, Sparkles, AlertCircle, Check } fro
 import { VideoCard } from '../common/VideoCard';
 import { SkeletonCard } from '../common/SkeletonCard';
 import { EmptyState } from '../common/EmptyState';
-import { searchVideos } from '../../api/youtube';
+import { searchVideos, fetchSearchSuggestions } from '../../api/youtube';
 import { SEARCH_SUGGESTIONS } from '../../api/mockData';
 import { Video, SearchSortFilter, SearchTypeFilter, SearchDurationFilter, SearchFilters } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
@@ -56,6 +56,22 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadStoredSearches(searchHistoryKey));
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [liveSuggestions, setLiveSuggestions] = useState<string[]>([]);
+  const [isInputFocused, setIsInputFocused] = useState<boolean>(false);
+
+  // Live debounced search suggestions as user types
+  useEffect(() => {
+    if (!query.trim() || query.trim().length < 2) {
+      setLiveSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const suggestions = await fetchSearchSuggestions(query);
+      setLiveSuggestions(suggestions);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   // Re-hydrate recent searches when active account switches
   useEffect(() => {
@@ -110,6 +126,9 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     pageToken?: string
   ) => {
     if (!searchTerm.trim()) return;
+    setLiveSuggestions([]);
+    setIsInputFocused(false);
+    setSearchError(null);
 
     if (pageToken) {
       setIsLoadingMore(true);
@@ -121,14 +140,18 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
 
     try {
       const res = await searchVideos(searchTerm.trim(), filters, pageToken);
+      if (res.error) {
+        setSearchError(res.error);
+      }
       if (pageToken) {
         setResults((prev) => [...prev, ...res.videos]);
       } else {
         setResults(res.videos);
       }
       setNextPageToken(res.nextPageToken);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Search error:', err);
+      setSearchError(err?.message || 'Search failed. Please check your network.');
     } finally {
       setIsLoading(false);
       setIsLoadingMore(false);
@@ -200,7 +223,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                 spellCheck="false"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search cinema, essays, 4K..."
+                onFocus={() => setIsInputFocused(true)}
+                placeholder="Search cinema, creators, 4K..."
                 className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
               />
               {query && (
@@ -212,6 +236,29 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                 >
                   <X className="w-4 h-4" />
                 </button>
+              )}
+
+              {/* Live Search Suggestions Dropdown */}
+              {isInputFocused && liveSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-2 bg-[#222222] border border-[#333333] rounded-2xl overflow-hidden shadow-2xl z-40 max-h-60 overflow-y-auto no-scrollbar animate-fade-in">
+                  {liveSuggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        triggerHaptic('selection');
+                        setQuery(suggestion);
+                        executeSearch(suggestion);
+                        (document.activeElement as HTMLElement)?.blur?.();
+                      }}
+                      className="w-full text-left px-4 py-2.5 text-xs text-[#F2F2F2] hover:bg-[#2e2e2e] flex items-center gap-2.5 border-b border-[#292929] last:border-b-0 transition-colors"
+                    >
+                      <Search className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                      <span className="truncate">{suggestion}</span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -319,11 +366,19 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                 <SkeletonCard key={i} />
               ))}
             </div>
+          ) : searchError ? (
+            <EmptyState
+              icon={AlertCircle}
+              title="Search Error"
+              description={searchError}
+              actionLabel="Retry Search"
+              onAction={() => executeSearch(activeQuery)}
+            />
           ) : activeQuery && results.length === 0 ? (
             <EmptyState
               icon={AlertCircle}
               title="No Results Found"
-              description={`We couldn't find any editorial videos matching "${activeQuery}". Try different keywords or check your connection.`}
+              description={`We couldn't find any editorial videos matching "${activeQuery}". Try different keywords or adjust your filters.`}
               actionLabel="Clear Search"
               onAction={handleClear}
             />

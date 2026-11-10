@@ -276,28 +276,20 @@ export async function fetchVideosByCategory(
   }
 }
 
-// 2. Search videos with rich filtering (Sort, Type, Duration)
+// 2. Search videos with rich filtering (Sort, Type, Duration) via backend API & YouTube Data API v3
 export async function searchVideos(
   query: string,
   filters: SearchSortFilter | SearchFilters = 'relevance',
   pageToken?: string
 ): Promise<FetchResult> {
-  const apiKey = getApiKey();
   const trimmed = query.trim();
-
-  const sortBy: SearchSortFilter = typeof filters === 'string' ? filters : (filters.sortBy || 'relevance');
-  const typeFilter: SearchTypeFilter = typeof filters === 'object' && filters.type ? filters.type : 'all';
-  const durationFilter: SearchDurationFilter = typeof filters === 'object' && filters.duration ? filters.duration : 'any';
+  if (!trimmed) {
+    return { videos: [], isMock: false };
+  }
 
   // Check if query is a direct YouTube video ID or full URL
   const directId = extractYouTubeId(trimmed);
   if (directId) {
-    // Look up in verified catalog first
-    const catalogMatch = MOCK_VIDEOS.find((v) => v.id === directId);
-    if (catalogMatch) {
-      return { videos: [catalogMatch], isMock: true };
-    }
-    // Otherwise fetch real oEmbed metadata
     const oembed = await fetchOEmbedMetadata(directId);
     if (oembed && oembed.title) {
       const directVideo: Video = {
@@ -311,122 +303,85 @@ export async function searchVideos(
         viewCount: 'Verified Video',
         contentKind: 'long_form',
       };
-      return { videos: [directVideo], isMock: true };
+      return { videos: [directVideo], isMock: false };
     }
   }
 
-  // If no API key is provided, perform authentic client search on verified catalog
-  if (!apiKey) {
-    await new Promise((r) => setTimeout(r, 180));
-    const normalized = trimmed.toLowerCase();
-    const words = normalized.split(/\s+/).filter(Boolean);
+  const sortBy: SearchSortFilter = typeof filters === 'string' ? filters : (filters.sortBy || 'relevance');
+  const typeFilter: SearchTypeFilter = typeof filters === 'object' && filters.type ? filters.type : 'all';
+  const durationFilter: SearchDurationFilter = typeof filters === 'object' && filters.duration ? filters.duration : 'any';
 
-    let results = MOCK_VIDEOS.filter((v) => {
-      const text = `${v.title} ${v.channelTitle} ${v.description}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    });
+  const apiKey = getApiKey();
 
-    if (results.length === 0) {
-      // Partial match fallback
-      results = MOCK_VIDEOS.filter((v) => {
-        const text = `${v.title} ${v.channelTitle}`.toLowerCase();
-        return words.some((w) => text.includes(w));
-      });
-    }
-
-    // Sort accordingly
-    if (sortBy === 'date') {
-      results.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-    }
-
-    return { videos: results, isMock: true };
-  }
-
-  // Query official YouTube Data API v3
   try {
-    const params = new URLSearchParams({
-      part: 'snippet',
-      maxResults: '16',
-      q: trimmed,
-      order: sortBy === 'date' ? 'date' : sortBy === 'viewCount' ? 'viewCount' : 'relevance',
-      key: apiKey,
-      ...(pageToken ? { pageToken } : {}),
+    const searchUrl = new URL(
+      '/api/youtube/search',
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
+    );
+    searchUrl.searchParams.set('q', trimmed);
+    searchUrl.searchParams.set('sortBy', sortBy);
+    searchUrl.searchParams.set('type', typeFilter);
+    searchUrl.searchParams.set('duration', durationFilter);
+    if (pageToken) searchUrl.searchParams.set('pageToken', pageToken);
+
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (apiKey) {
+      headers['x-youtube-api-key'] = apiKey;
+    }
+
+    const res = await fetch(searchUrl.toString(), {
+      credentials: 'same-origin',
+      headers,
     });
 
-    // Configure content type and duration constraints
-    if (typeFilter === 'video') {
-      params.set('type', 'video');
-      params.set('videoEmbeddable', 'true');
-      // videoDuration is only supported by YouTube API when type === 'video'
-      if (durationFilter && durationFilter !== 'any') {
-        params.set('videoDuration', durationFilter);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.source === 'youtube_api_key') {
+        recordQuotaConsumption(100);
       }
-    } else if (typeFilter === 'channel') {
-      params.set('type', 'channel');
-    } else if (typeFilter === 'playlist') {
-      params.set('type', 'playlist');
-    } else {
-      // 'all'
-      params.set('type', 'video,channel,playlist');
-      if (durationFilter && durationFilter !== 'any') {
-        // If duration specified with 'all', restrict to video so YouTube API does not return a 400 Bad Request
-        params.set('type', 'video');
-        params.set('videoDuration', durationFilter);
-      }
-    }
-
-    const res = await fetch(`${BASE_URL}/search?${params.toString()}`);
-    if (!res.ok) {
-      console.warn(`YouTube search error: ${res.statusText}`);
-      // Fallback to local verified search
-      const normalized = trimmed.toLowerCase();
-      const results = MOCK_VIDEOS.filter((v) =>
-        `${v.title} ${v.channelTitle}`.toLowerCase().includes(normalized)
-      );
-      return { 
-        videos: results.length > 0 ? results : MOCK_VIDEOS.slice(0, 8), 
-        isMock: true,
-        error: res.status === 403 ? 'YouTube API quota exceeded.' : undefined 
-      };
-    }
-
-    recordQuotaConsumption(100);
-    const data = await res.json();
-    const rawVideos: Video[] = (data.items || []).map((item: any) => {
-      const kind = item.id?.kind;
-      const id = item.id?.videoId || item.id?.channelId || item.id?.playlistId || item.id;
-      const contentKind: ContentKind =
-        kind === 'youtube#channel' ? 'channel' :
-        kind === 'youtube#playlist' ? 'playlist' :
-        'unknown';
-
       return {
-        id,
-        title: item.snippet?.title || '',
-        description: item.snippet?.description || '',
-        thumbnailUrl:
-          item.snippet?.thumbnails?.maxres?.url ||
-          item.snippet?.thumbnails?.high?.url ||
-          item.snippet?.thumbnails?.medium?.url ||
-          item.snippet?.thumbnails?.default?.url ||
-          `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-        channelId: item.snippet?.channelId || id,
-        channelTitle: item.snippet?.channelTitle || item.snippet?.title || '',
-        publishedAt: item.snippet?.publishedAt || '',
-        contentKind,
-        liveBroadcastContent: item.snippet?.liveBroadcastContent as 'live' | 'upcoming' | 'none' | undefined,
+        videos: data.videos || [],
+        nextPageToken: data.nextPageToken,
+        isMock: false,
       };
-    });
+    }
 
-    const enriched = await enrichVideoDetails(rawVideos, apiKey);
+    const errData = await res.json().catch(() => ({}));
     return {
-      videos: enriched,
-      nextPageToken: data.nextPageToken,
+      videos: [],
       isMock: false,
+      error: errData.message || `Search request failed (${res.status})`,
     };
   } catch (err: any) {
-    console.error('Search videos error:', err);
-    return { videos: MOCK_VIDEOS.slice(0, 6), isMock: true, error: err?.message };
+    console.error('[Search] Failed to fetch search results from backend:', err);
+    return {
+      videos: [],
+      isMock: false,
+      error: err?.message || 'Network error occurred while searching.',
+    };
+  }
+}
+
+// Fetch live debounced YouTube search suggestions
+export async function fetchSearchSuggestions(query: string): Promise<string[]> {
+  if (!query || !query.trim()) return [];
+  try {
+    const url = new URL(
+      '/api/youtube/suggest',
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
+    );
+    url.searchParams.set('q', query.trim());
+    const res = await fetch(url.toString(), {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return Array.isArray(data.suggestions) ? data.suggestions : [];
+    }
+    return [];
+  } catch {
+    return [];
   }
 }
 

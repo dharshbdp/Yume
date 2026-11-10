@@ -179,8 +179,31 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
   }, [subscriptions, channelSearchQuery]);
 
   // Active videos to display: channel-specific uploads if selected, otherwise aggregated feed
-  const activeVideos = selectedChannelId ? channelVideos : feedVideos;
+  const rawVideos = selectedChannelId ? channelVideos : feedVideos;
   const activeChannel = subscriptions.find((s) => s.channelId === selectedChannelId);
+
+  // Content type filter: 'videos' (regular long-form) vs 'shorts' (vertical Shorts)
+  const [contentFilter, setContentFilter] = useState<'videos' | 'shorts'>('videos');
+
+  const regularVideos = useMemo(() => {
+    return rawVideos.filter((v) => {
+      if (v.contentKind === 'short') return false;
+      if (v.title && v.title.toLowerCase().includes('#shorts')) return false;
+      if (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) return false;
+      return true;
+    });
+  }, [rawVideos]);
+
+  const shortsVideos = useMemo(() => {
+    return rawVideos.filter((v) => {
+      if (v.contentKind === 'short') return true;
+      if (v.title && v.title.toLowerCase().includes('#shorts')) return true;
+      if (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) return true;
+      return false;
+    });
+  }, [rawVideos]);
+
+  const activeVideos = contentFilter === 'videos' ? regularVideos : shortsVideos;
 
   return (
     <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
@@ -363,6 +386,37 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
             {/* VIEW 1: LATEST UPLOADS FEED */}
             {viewMode === 'feed' && (
               <div className="space-y-4">
+                {/* Content Type Filter: Latest Videos vs Shorts */}
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setContentFilter('videos');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      contentFilter === 'videos'
+                        ? 'bg-[#FF5F1F] text-white shadow-sm'
+                        : 'bg-[#222222] border border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2]'
+                    }`}
+                  >
+                    Latest Videos ({regularVideos.length})
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setContentFilter('shorts');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      contentFilter === 'shorts'
+                        ? 'bg-[#FF5F1F] text-white shadow-sm'
+                        : 'bg-[#222222] border border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2]'
+                    }`}
+                  >
+                    Shorts ({shortsVideos.length})
+                  </button>
+                </div>
+
                 {/* Active Filter Indicator */}
                 {selectedChannelId && activeChannel && (
                   <div className="flex items-center justify-between p-3 rounded-xl bg-[#222222] border border-[#333333]">
@@ -373,7 +427,7 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
                         className="w-6 h-6 rounded-full object-cover border border-[#444444]"
                       />
                       <span className="text-xs font-semibold text-[#F2F2F2] truncate">
-                        Filtering by: {activeChannel.title}
+                        Filtering by: {activeChannel.title} ({contentFilter === 'videos' ? 'Latest Videos' : 'Shorts'})
                       </span>
                     </div>
                     <button
@@ -410,11 +464,11 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
                 ) : activeVideos.length === 0 ? (
                   <EmptyState
                     icon={Film}
-                    title={selectedChannelId ? "No Recent Uploads" : "No Videos in Feed"}
+                    title={contentFilter === 'videos' ? 'No Recent Videos' : 'No Recent Shorts'}
                     description={
                       selectedChannelId
-                        ? "This channel has no public video uploads available."
-                        : "No recent uploads found from your subscribed channels."
+                        ? `No ${contentFilter === 'videos' ? 'long-form videos' : 'Shorts'} found for this channel.`
+                        : `No ${contentFilter === 'videos' ? 'long-form videos' : 'Shorts'} found in your subscriptions feed.`
                     }
                     actionLabel="Discover Content"
                     onAction={() => onSelectScreen('home')}

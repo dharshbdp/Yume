@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, RefreshCw, AlertCircle, Compass } from 'lucide-react';
 import { Video } from '../../types';
 import { searchVideos } from '../../api/youtube';
-import { MOCK_VIDEOS } from '../../api/mockData';
+import { fetchSubscriptionsFeed } from '../../api/youtubeAuthenticated';
 import { ShortsPlayer } from '../player/ShortsPlayer';
 import { useAuth } from '../../context/AuthContext';
 import { loadTelemetryEvents } from '../../engine/telemetry';
@@ -14,7 +14,7 @@ interface ShortsScreenProps {
 }
 
 export const ShortsScreen: React.FC<ShortsScreenProps> = ({ onShowToast }) => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const accountId = user?.id || 'guest';
 
   const [shorts, setShorts] = useState<Video[]>([]);
@@ -26,24 +26,53 @@ export const ShortsScreen: React.FC<ShortsScreenProps> = ({ onShowToast }) => {
     setError(null);
 
     try {
-      // 1. Fetch short candidates (< 4 min with duration: 'short')
-      const res = await searchVideos('cinema design architecture documentary #shorts', {
+      // 1. Fetch genuine vertical Shorts candidates from YouTube
+      const candidates: Video[] = [];
+
+      // A. If authenticated, check subscribed creators' uploads for Shorts
+      if (isAuthenticated) {
+        try {
+          const subFeed = await fetchSubscriptionsFeed();
+          const subShorts = (subFeed.videos || []).filter(
+            (v) =>
+              v.contentKind === 'short' ||
+              (v.title && v.title.toLowerCase().includes('#shorts')) ||
+              (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60)
+          );
+          candidates.push(...subShorts.map((v) => ({ ...v, contentKind: 'short' as const })));
+        } catch {
+          // Subscriptions feed might not be available or fail, continue with general discovery
+        }
+      }
+
+      // B. Query live YouTube vertical Shorts candidates
+      const searchRes = await searchVideos('shorts #shorts', {
         sortBy: 'relevance',
         type: 'video',
         duration: 'short',
       });
 
-      let candidates = res.videos;
-      if (!candidates || candidates.length === 0) {
-        // Fallback: verified local candidate set
-        candidates = MOCK_VIDEOS.map((v) => ({ ...v, contentKind: 'short' as const }));
+      const discoveredShorts = (searchRes.videos || []).filter(
+        (v) =>
+          v.contentKind === 'short' ||
+          (v.title && v.title.toLowerCase().includes('#shorts')) ||
+          (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) ||
+          !v.durationSeconds // YouTube Shorts from mobile/lockup renderer often omit duration in minutes
+      );
+
+      for (const item of discoveredShorts) {
+        if (!candidates.some((c) => c.id === item.id)) {
+          candidates.push({
+            ...item,
+            contentKind: 'short' as const,
+          });
+        }
       }
 
-      // Mark all candidates with contentKind: 'short'
-      const marked = candidates.map((c) => ({
-        ...c,
-        contentKind: 'short' as const,
-      }));
+      if (candidates.length === 0) {
+        setShorts([]);
+        return;
+      }
 
       // 2. Build isolated Shorts profile
       const telemetry = loadTelemetryEvents(accountId);
@@ -53,12 +82,12 @@ export const ShortsScreen: React.FC<ShortsScreenProps> = ({ onShowToast }) => {
       });
 
       // 3. Rank according to dedicated Shorts recommendation engine
-      const ranked = rankShorts(marked, shortsProfile);
+      const ranked = rankShorts(candidates, shortsProfile);
       setShorts(ranked);
     } catch (err: any) {
-      console.warn('[ShortsScreen] Error loading shorts, using fallback:', err);
-      const fallback = MOCK_VIDEOS.map((v) => ({ ...v, contentKind: 'short' as const }));
-      setShorts(fallback);
+      console.warn('[ShortsScreen] Error loading shorts:', err);
+      setError(err?.message || 'Could not load vertical Shorts.');
+      setShorts([]);
     } finally {
       setIsLoading(false);
     }

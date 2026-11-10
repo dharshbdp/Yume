@@ -43,14 +43,16 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
 
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(true); // Default muted so browser allows seamless 60fps autoplay
   const [likedList, setLikedList] = useState<string[]>(() => loadShortsLiked(accountId));
+  const [showPlayStateAnimation, setShowPlayStateAnimation] = useState<'play' | 'pause' | null>(null);
 
   const currentShort = shorts[currentIndex];
   const isCurrentLiked = currentShort ? likedList.includes(currentShort.id) : false;
   const isCurrentSaved = currentShort ? isSaved(currentShort.id) : false;
 
   const playerRef = useRef<any>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const touchStartY = useRef<number>(0);
   const touchEndY = useRef<number>(0);
@@ -58,6 +60,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   const dwellTimerRef = useRef<any>(null);
   const hasCompletedRef = useRef<boolean>(false);
   const isNavigatingRef = useRef<boolean>(false);
+  const lastTapRef = useRef<number>(0);
 
   // Sync liked list on account switch
   useEffect(() => {
@@ -216,33 +219,54 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
 
   const togglePlayPause = () => {
     triggerHaptic('light');
-    if (playerRef.current) {
-      if (isPlaying) {
-        try { playerRef.current.pauseVideo(); } catch {}
-        setIsPlaying(false);
-      } else {
-        try { playerRef.current.playVideo(); } catch {}
-        setIsPlaying(true);
-      }
-    }
+    const nextPlaying = !isPlaying;
+    setIsPlaying(nextPlaying);
+    setShowPlayStateAnimation(nextPlaying ? 'play' : 'pause');
+    setTimeout(() => setShowPlayStateAnimation(null), 500);
+
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: nextPlaying ? 'playVideo' : 'pauseVideo',
+          args: [],
+        }),
+        '*'
+      );
+    } catch {}
   };
 
-  const toggleMute = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleMute = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     triggerHaptic('light');
-    if (playerRef.current) {
-      if (isMuted) {
-        try { playerRef.current.unMute(); } catch {}
-        setIsMuted(false);
-      } else {
-        try { playerRef.current.mute(); } catch {}
-        setIsMuted(true);
-      }
-    }
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: nextMuted ? 'mute' : 'unMute',
+          args: [],
+        }),
+        '*'
+      );
+    } catch {}
   };
 
-  const handleLike = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleVideoTap = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      // Double tap -> Like Short
+      handleLike();
+    } else {
+      // Single tap -> Play / Pause
+      togglePlayPause();
+    }
+    lastTapRef.current = now;
+  };
+
+  const handleLike = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     if (!currentShort) return;
     triggerHaptic('medium');
     const nowLiked = toggleShortLike(accountId, currentShort.id);
@@ -293,8 +317,9 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     );
   }
 
-  // Vertical 9:16 embed URL
-  const embedUrl = `https://www.youtube.com/embed/${currentShort.id}?autoplay=1&controls=0&loop=1&playlist=${currentShort.id}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&enablejsapi=1`;
+  // Vertical 9:16 embed URL with mute to satisfy browser autoplay policies
+  const originParam = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+  const embedUrl = `https://www.youtube.com/embed/${currentShort.id}?autoplay=1&mute=${isMuted ? '1' : '0'}&controls=0&loop=1&playlist=${currentShort.id}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&enablejsapi=1&origin=${originParam}`;
 
   return (
     <div 
@@ -304,25 +329,45 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       onTouchEnd={handleTouchEnd}
       className="relative w-full h-[calc(100vh-4rem)] md:h-[84vh] max-w-sm sm:max-w-md mx-auto bg-black rounded-[22px] overflow-hidden shadow-2xl flex items-center justify-center select-none"
     >
-      {/* 9:16 Video Container */}
-      <div className="relative w-full h-full aspect-[9/16] bg-[#111111] overflow-hidden">
+      {/* 9:16 Video Container with Tap Listener */}
+      <div 
+        onClick={handleVideoTap}
+        className="relative w-full h-full aspect-[9/16] bg-[#111111] overflow-hidden cursor-pointer"
+      >
         <iframe
+          ref={iframeRef}
           key={currentShort.id}
           src={embedUrl}
           title={currentShort.title}
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
-          className="w-full h-full object-cover pointer-events-auto border-0"
+          className="w-full h-full object-cover pointer-events-none border-0"
         />
 
         {/* Ambient Top & Bottom Vignette Gradient */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80 pointer-events-none" />
 
+        {/* Central Play/Pause Animation Feedback */}
+        {showPlayStateAnimation && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30 animate-fade-in">
+            <div className="p-4 rounded-full bg-black/60 backdrop-blur-md text-white">
+              {showPlayStateAnimation === 'play' ? (
+                <Play className="w-8 h-8 fill-white" />
+              ) : (
+                <Pause className="w-8 h-8 fill-white" />
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Top Control Bar */}
         <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-30 pointer-events-auto">
           {onClose && (
             <button
-              onClick={onClose}
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
               className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
               title="Close Shorts"
             >
@@ -331,8 +376,17 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           )}
 
           <div className="ml-auto flex items-center gap-2">
+            {isMuted && (
+              <button
+                onClick={(e) => toggleMute(e)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/20 text-[#F2F2F2] text-xs font-semibold hover:border-[#FF5F1F] transition-all active:scale-95 shadow-lg"
+              >
+                <VolumeX className="w-3.5 h-3.5 text-[#FF5F1F]" />
+                <span>Tap for sound</span>
+              </button>
+            )}
             <button
-              onClick={toggleMute}
+              onClick={(e) => toggleMute(e)}
               className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
               title={isMuted ? 'Unmute' : 'Mute'}
             >

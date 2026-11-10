@@ -120,65 +120,76 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     )
   );
 
-  const activeAccountRef = useRef<string>(activeAccountId);
+  const accountForDataRef = useRef<string>(activeAccountId);
 
   // Dynamically re-hydrate storage state whenever the active Google account switches
   useEffect(() => {
-    if (activeAccountRef.current !== activeAccountId) {
-      activeAccountRef.current = activeAccountId;
-      setHistory(
-        loadStoredArray<WatchHistoryItem>(
-          getHistoryKey(activeAccountId),
-          activeAccountId === 'guest' ? 'yume_watch_history' : undefined
-        )
+    if (accountForDataRef.current !== activeAccountId) {
+      accountForDataRef.current = activeAccountId;
+      const loadedHistory = loadStoredArray<WatchHistoryItem>(
+        getHistoryKey(activeAccountId),
+        activeAccountId === 'guest' ? 'yume_watch_history' : undefined
       );
-      setSavedVideos(
-        loadStoredArray<Video>(
-          getSavedKey(activeAccountId),
-          activeAccountId === 'guest' ? 'yume_saved_videos' : undefined
-        )
+      const loadedSaved = loadStoredArray<Video>(
+        getSavedKey(activeAccountId),
+        activeAccountId === 'guest' ? 'yume_saved_videos' : undefined
       );
-      setPositions(
-        loadStoredObject<Record<string, number>>(
-          getPositionsKey(activeAccountId),
-          activeAccountId === 'guest' ? 'yume_playback_positions' : undefined
-        )
+      const loadedPositions = loadStoredObject<Record<string, number>>(
+        getPositionsKey(activeAccountId),
+        activeAccountId === 'guest' ? 'yume_playback_positions' : undefined
       );
-      setLocalPlaylists(
-        loadStoredArray<LocalPlaylist>(
-          getPlaylistsKey(activeAccountId),
-          activeAccountId === 'guest' ? 'yume_playlists' : undefined
-        )
+      const loadedPlaylists = loadStoredArray<LocalPlaylist>(
+        getPlaylistsKey(activeAccountId),
+        activeAccountId === 'guest' ? 'yume_playlists' : undefined
       );
+
+      setHistory(loadedHistory);
+      setSavedVideos(loadedSaved);
+      setPositions(loadedPositions);
+      setLocalPlaylists(loadedPlaylists);
     }
   }, [activeAccountId]);
 
-  // Sync history to account-partitioned LocalStorage key
+  // Sync state to account-partitioned LocalStorage key ONLY when state belongs to activeAccountId
   useEffect(() => {
-    try {
-      localStorage.setItem(getHistoryKey(activeAccountId), JSON.stringify(history));
-    } catch (e) {
-      console.error('Failed to save history to localStorage', e);
+    if (accountForDataRef.current === activeAccountId) {
+      try {
+        localStorage.setItem(getHistoryKey(activeAccountId), JSON.stringify(history));
+      } catch (e) {
+        console.error('Failed to save history to localStorage', e);
+      }
     }
   }, [history, activeAccountId]);
 
-  // Sync saved videos to account-partitioned LocalStorage key
   useEffect(() => {
-    try {
-      localStorage.setItem(getSavedKey(activeAccountId), JSON.stringify(savedVideos));
-    } catch (e) {
-      console.error('Failed to save bookmarks to localStorage', e);
+    if (accountForDataRef.current === activeAccountId) {
+      try {
+        localStorage.setItem(getSavedKey(activeAccountId), JSON.stringify(savedVideos));
+      } catch (e) {
+        console.error('Failed to save bookmarks to localStorage', e);
+      }
     }
   }, [savedVideos, activeAccountId]);
 
-  // Sync positions to account-partitioned LocalStorage key
   useEffect(() => {
-    try {
-      localStorage.setItem(getPositionsKey(activeAccountId), JSON.stringify(positions));
-    } catch (e) {
-      console.error('Failed to save playback positions', e);
+    if (accountForDataRef.current === activeAccountId) {
+      try {
+        localStorage.setItem(getPositionsKey(activeAccountId), JSON.stringify(positions));
+      } catch (e) {
+        console.error('Failed to save playback positions', e);
+      }
     }
   }, [positions, activeAccountId]);
+
+  useEffect(() => {
+    if (accountForDataRef.current === activeAccountId) {
+      try {
+        localStorage.setItem(getPlaylistsKey(activeAccountId), JSON.stringify(localPlaylists));
+      } catch (e) {
+        console.error('Failed to save playlists to localStorage', e);
+      }
+    }
+  }, [localPlaylists, activeAccountId]);
 
   const addToHistory = (video: Video) => {
     setHistory((prev) => {
@@ -189,16 +200,32 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
         watchedAt: Date.now(),
         progress: savedSec,
       };
-      return [newItem, ...filtered].slice(0, 100);
+      const updated = [newItem, ...filtered].slice(0, 100);
+      try {
+        localStorage.setItem(getHistoryKey(activeAccountId), JSON.stringify(updated));
+      } catch {}
+      return updated;
     });
   };
 
   const removeFromHistory = (videoId: string) => {
-    setHistory((prev) => prev.filter((item) => item.id !== videoId));
+    setHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== videoId);
+      try {
+        localStorage.setItem(getHistoryKey(activeAccountId), JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
   };
 
   const removeFromSaved = (videoId: string) => {
-    setSavedVideos((prev) => prev.filter((v) => v.id !== videoId));
+    setSavedVideos((prev) => {
+      const updated = prev.filter((v) => v.id !== videoId);
+      try {
+        localStorage.setItem(getSavedKey(activeAccountId), JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
   };
 
   const clearHistory = () => {
@@ -216,13 +243,18 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     let nowSaved = false;
     setSavedVideos((prev) => {
       const exists = prev.some((v) => v.id === video.id);
+      let updated: Video[];
       if (exists) {
         nowSaved = false;
-        return prev.filter((v) => v.id !== video.id);
+        updated = prev.filter((v) => v.id !== video.id);
       } else {
         nowSaved = true;
-        return [video, ...prev];
+        updated = [video, ...prev];
       }
+      try {
+        localStorage.setItem(getSavedKey(activeAccountId), JSON.stringify(updated));
+      } catch {}
+      return updated;
     });
     return nowSaved;
   };
@@ -234,15 +266,22 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const savePlaybackPosition = (videoId: string, seconds: number) => {
     if (!videoId || seconds < 0) return;
     const rounded = Math.floor(seconds);
-    setPositions((prev) => ({
-      ...prev,
-      [videoId]: rounded,
-    }));
+    setPositions((prev) => {
+      const updated = { ...prev, [videoId]: rounded };
+      try {
+        localStorage.setItem(getPositionsKey(activeAccountId), JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
 
     // Update in history list as well
-    setHistory((prev) =>
-      prev.map((item) => (item.id === videoId ? { ...item, progress: rounded } : item))
-    );
+    setHistory((prev) => {
+      const updated = prev.map((item) => (item.id === videoId ? { ...item, progress: rounded } : item));
+      try {
+        localStorage.setItem(getHistoryKey(activeAccountId), JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
   };
 
   const getPlaybackPosition = (videoId: string): number => {

@@ -12,6 +12,8 @@ import ytLiked from './youtube/liked';
 import ytChannel from './youtube/channel';
 import ytChannelVideos from './youtube/channel-videos';
 import ytSubscriptionsFeed from './youtube/subscriptions-feed';
+import ytSearch from './youtube/search';
+import ytSuggest from './youtube/suggest';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -30,6 +32,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return authLogout(req, res);
     case '/api/auth/disconnect':
       return authDisconnect(req, res);
+    case '/api/youtube/search':
+      return ytSearch(req, res);
+    case '/api/youtube/suggest':
+      return ytSuggest(req, res);
     case '/api/youtube/subscriptions':
       return ytSubscriptions(req, res);
     case '/api/youtube/subscriptions-feed':
