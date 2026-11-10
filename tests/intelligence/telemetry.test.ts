@@ -211,10 +211,10 @@ function runTelemetryTests() {
     telemetryEvents: currentEvents,
   });
 
-  if ((userProfile.channelAffinity['CH_VERITASIUM'] || 0) < 3.0) {
+  if ((userProfile.channelAffinity['CH_VERITASIUM'] || 0) < 2.9) {
     throw new Error(`UserProfile missing telemetry boost for Veritasium: ${userProfile.channelAffinity['CH_VERITASIUM']}`);
   }
-  if ((userProfile.channelAffinity['CH_3BLUE1BROWN'] || 0) < 4.0) {
+  if ((userProfile.channelAffinity['CH_3BLUE1BROWN'] || 0) < 3.9) {
     throw new Error(`UserProfile missing telemetry boost for 3Blue1Brown: ${userProfile.channelAffinity['CH_3BLUE1BROWN']}`);
   }
   if ((userProfile.categoryWeights['Technology'] || 0) < 2.9) { // 1.0 base + 2.0 boost

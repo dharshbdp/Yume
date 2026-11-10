@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Bookmark, Play, Check, Trash2, MoreVertical, Sparkles, EyeOff, Ban, Info } from 'lucide-react';
+import { Bookmark, Play, Check, Trash2, MoreVertical, Sparkles, EyeOff, Ban, Info, FolderPlus } from 'lucide-react';
 import { Video, WatchHistoryItem } from '../../types';
 import { formatPublishedDate } from '../../api/youtube';
 import { useStorage } from '../../context/StorageContext';
@@ -25,10 +25,11 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   showFeedbackMenu = true,
 }) => {
   const { playVideo } = usePlayer();
-  const { isSaved, toggleSaveVideo } = useStorage();
+  const { isSaved, toggleSaveVideo, localPlaylists, addVideoToPlaylist } = useStorage();
   const { provideFeedback, getProvenance } = useRecommendations();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isPlaylistPickerOpen, setIsPlaylistPickerOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const saved = isSaved(video.id);
@@ -118,6 +119,17 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       onShowToast?.(`Why: ${subBadge} ${reasonsText} (${prov.score} pts)`);
     } else {
       onShowToast?.('Why: [Unsubscribed +0] Curated based on editorial discipline affinity');
+    }
+  };
+
+  const handleAddToPlaylist = (e: React.MouseEvent, playlistId: string, playlistTitle: string) => {
+    e.stopPropagation();
+    triggerHaptic('light');
+    const added = addVideoToPlaylist(playlistId, video);
+    setIsMenuOpen(false);
+    setIsPlaylistPickerOpen(false);
+    if (onShowToast) {
+      onShowToast(added ? `Added to "${playlistTitle}"` : `Already in "${playlistTitle}"`);
     }
   };
 
@@ -236,6 +248,45 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                     <span className="truncate">Hide channel</span>
                   </button>
                 )}
+
+                {/* Add to Playlist button */}
+                <div className="border-t border-[#333333]/50 mt-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic('selection');
+                      if (localPlaylists.length === 0) {
+                        onShowToast?.('Create a playlist in Library first');
+                        setIsMenuOpen(false);
+                      } else {
+                        setIsPlaylistPickerOpen((prev) => !prev);
+                      }
+                    }}
+                    className="w-full px-3 py-1.5 flex items-center justify-between text-xs text-[#F2F2F2] hover:bg-[#292929] hover:text-[#FF5F1F] transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <FolderPlus className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                      <span>Add to playlist</span>
+                    </div>
+                    <span className="text-[10px] text-[#A0A0A0]">{localPlaylists.length}</span>
+                  </button>
+                  {isPlaylistPickerOpen && (
+                    <div className="bg-[#191919] border-t border-[#2e2e2e] py-1 max-h-32 overflow-y-auto">
+                      {localPlaylists.map((pl) => (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          onClick={(e) => handleAddToPlaylist(e, pl.id, pl.title)}
+                          className="w-full px-3 py-1 text-left text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] hover:bg-[#222222] truncate block"
+                        >
+                          {pl.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={handleShowProvenance}
@@ -380,6 +431,44 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                           </div>
                         </button>
                       )}
+
+                      {/* Add to Playlist button */}
+                      <div className="border-t border-[#333333]/50 my-1 pt-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerHaptic('selection');
+                            if (localPlaylists.length === 0) {
+                              onShowToast?.('Create a playlist in Library first');
+                              setIsMenuOpen(false);
+                            } else {
+                              setIsPlaylistPickerOpen((prev) => !prev);
+                            }
+                          }}
+                          className="w-full px-3.5 py-2 flex items-center justify-between text-xs text-[#F2F2F2] hover:bg-[#292929] hover:text-[#FF5F1F] transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <FolderPlus className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                            <span>Add to playlist</span>
+                          </div>
+                          <span className="text-[10px] text-[#A0A0A0]">{localPlaylists.length}</span>
+                        </button>
+                        {isPlaylistPickerOpen && (
+                          <div className="bg-[#191919] border-t border-[#2e2e2e] py-1 max-h-36 overflow-y-auto">
+                            {localPlaylists.map((pl) => (
+                              <button
+                                key={pl.id}
+                                type="button"
+                                onClick={(e) => handleAddToPlaylist(e, pl.id, pl.title)}
+                                className="w-full px-4 py-1.5 text-left text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] hover:bg-[#222222] truncate block"
+                              >
+                                {pl.title}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
 
                       <button
                         type="button"

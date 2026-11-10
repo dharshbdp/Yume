@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { Video, WatchHistoryItem } from '../types';
+import { Video, WatchHistoryItem, LocalPlaylist } from '../types';
 import { useAuth } from './AuthContext';
 
 interface StorageContextType {
   history: WatchHistoryItem[];
   savedVideos: Video[];
+  localPlaylists: LocalPlaylist[];
   addToHistory: (video: Video) => void;
   removeFromHistory: (videoId: string) => void;
   removeFromSaved: (videoId: string) => void;
@@ -13,11 +14,17 @@ interface StorageContextType {
   isSaved: (videoId: string) => boolean;
   savePlaybackPosition: (videoId: string, seconds: number) => void;
   getPlaybackPosition: (videoId: string) => number;
+  createPlaylist: (title: string, description?: string) => LocalPlaylist;
+  deletePlaylist: (playlistId: string) => void;
+  addVideoToPlaylist: (playlistId: string, video: Video) => boolean;
+  removeVideoFromPlaylist: (playlistId: string, videoId: string) => void;
+  reorderPlaylist: (playlistId: string, fromIndex: number, toIndex: number) => void;
 }
 
 const HISTORY_PREFIX = 'yume_watch_history_';
 const SAVED_PREFIX = 'yume_saved_videos_';
 const POSITIONS_PREFIX = 'yume_playback_positions_';
+const PLAYLISTS_PREFIX = 'yume_playlists_';
 
 export function getHistoryKey(accountId: string): string {
   return `${HISTORY_PREFIX}${accountId}`;
@@ -29,6 +36,10 @@ export function getSavedKey(accountId: string): string {
 
 export function getPositionsKey(accountId: string): string {
   return `${POSITIONS_PREFIX}${accountId}`;
+}
+
+export function getPlaylistsKey(accountId: string): string {
+  return `${PLAYLISTS_PREFIX}${accountId}`;
 }
 
 function loadStoredArray<T>(key: string, legacyKey?: string): T[] {
@@ -102,6 +113,13 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     )
   );
 
+  const [localPlaylists, setLocalPlaylists] = useState<LocalPlaylist[]>(() =>
+    loadStoredArray<LocalPlaylist>(
+      getPlaylistsKey(activeAccountId),
+      activeAccountId === 'guest' ? 'yume_playlists' : undefined
+    )
+  );
+
   const activeAccountRef = useRef<string>(activeAccountId);
 
   // Dynamically re-hydrate storage state whenever the active Google account switches
@@ -124,6 +142,12 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
         loadStoredObject<Record<string, number>>(
           getPositionsKey(activeAccountId),
           activeAccountId === 'guest' ? 'yume_playback_positions' : undefined
+        )
+      );
+      setLocalPlaylists(
+        loadStoredArray<LocalPlaylist>(
+          getPlaylistsKey(activeAccountId),
+          activeAccountId === 'guest' ? 'yume_playlists' : undefined
         )
       );
     }
@@ -225,11 +249,119 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return positions[videoId] || 0;
   };
 
+  const createPlaylist = (title: string, description?: string): LocalPlaylist => {
+    const newPlaylist: LocalPlaylist = {
+      id: `pl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      title: title.trim() || 'Untitled Playlist',
+      description: description?.trim() || '',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      videoIds: [],
+      videos: [],
+    };
+    setLocalPlaylists((prev) => {
+      const updated = [newPlaylist, ...prev];
+      try {
+        localStorage.setItem(getPlaylistsKey(activeAccountId), JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to save playlist to localStorage', e);
+      }
+      return updated;
+    });
+    return newPlaylist;
+  };
+
+  const deletePlaylist = (playlistId: string): void => {
+    setLocalPlaylists((prev) => {
+      const updated = prev.filter((p) => p.id !== playlistId);
+      try {
+        localStorage.setItem(getPlaylistsKey(activeAccountId), JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to update playlists in localStorage', e);
+      }
+      return updated;
+    });
+  };
+
+  const addVideoToPlaylist = (playlistId: string, video: Video): boolean => {
+    let added = false;
+    setLocalPlaylists((prev) => {
+      const updated = prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        if (p.videoIds.includes(video.id)) return p;
+        added = true;
+        return {
+          ...p,
+          updatedAt: Date.now(),
+          videoIds: [...p.videoIds, video.id],
+          videos: [...p.videos, video],
+        };
+      });
+      if (added) {
+        try {
+          localStorage.setItem(getPlaylistsKey(activeAccountId), JSON.stringify(updated));
+        } catch (e) {
+          console.error('Failed to update playlist in localStorage', e);
+        }
+      }
+      return updated;
+    });
+    return added;
+  };
+
+  const removeVideoFromPlaylist = (playlistId: string, videoId: string): void => {
+    setLocalPlaylists((prev) => {
+      const updated = prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        return {
+          ...p,
+          updatedAt: Date.now(),
+          videoIds: p.videoIds.filter((id) => id !== videoId),
+          videos: p.videos.filter((v) => v.id !== videoId),
+        };
+      });
+      try {
+        localStorage.setItem(getPlaylistsKey(activeAccountId), JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to update playlist in localStorage', e);
+      }
+      return updated;
+    });
+  };
+
+  const reorderPlaylist = (playlistId: string, fromIndex: number, toIndex: number): void => {
+    setLocalPlaylists((prev) => {
+      const updated = prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        if (fromIndex < 0 || fromIndex >= p.videos.length || toIndex < 0 || toIndex >= p.videos.length) {
+          return p;
+        }
+        const reorderedVideos = [...p.videos];
+        const [movedVideo] = reorderedVideos.splice(fromIndex, 1);
+        reorderedVideos.splice(toIndex, 0, movedVideo);
+
+        return {
+          ...p,
+          updatedAt: Date.now(),
+          videoIds: reorderedVideos.map((v) => v.id),
+          videos: reorderedVideos,
+        };
+      });
+      try {
+        localStorage.setItem(getPlaylistsKey(activeAccountId), JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to update playlist in localStorage', e);
+      }
+      return updated;
+    });
+  };
+
   return (
     <StorageContext.Provider
       value={{
         history,
         savedVideos,
+        localPlaylists,
         addToHistory,
         removeFromHistory,
         removeFromSaved,
@@ -238,6 +370,11 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isSaved,
         savePlaybackPosition,
         getPlaybackPosition,
+        createPlaylist,
+        deletePlaylist,
+        addVideoToPlaylist,
+        removeVideoFromPlaylist,
+        reorderPlaylist,
       }}
     >
       {children}

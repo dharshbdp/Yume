@@ -53,6 +53,16 @@ export interface YouTubePlaylist {
   publishedAt: string;
 }
 
+export interface LocalPlaylist {
+  id: string;
+  title: string;
+  description?: string;
+  createdAt: number;
+  updatedAt: number;
+  videoIds: string[];
+  videos: Video[];
+}
+
 export type Category = 
   | 'All'
   | 'Design'

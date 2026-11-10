@@ -11,6 +11,11 @@ import {
   AlertCircle,
   ExternalLink,
   ChevronRight,
+  Plus,
+  ArrowUp,
+  ArrowDown,
+  FolderPlus,
+  X,
 } from 'lucide-react';
 import { VideoCard } from '../common/VideoCard';
 import { EmptyState } from '../common/EmptyState';
@@ -25,7 +30,7 @@ import {
   fetchMySubscriptions,
   fetchChannelVideos,
 } from '../../api/youtubeAuthenticated';
-import { Screen, Video, LibraryTab, YouTubePlaylist, YouTubeSubscription } from '../../types';
+import { Screen, Video, LibraryTab, YouTubePlaylist, YouTubeSubscription, LocalPlaylist } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 
 interface LibraryScreenProps {
@@ -60,10 +65,32 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [isLoadingChannelVideos, setIsLoadingChannelVideos] = useState<boolean>(false);
   const [channelVideosError, setChannelVideosError] = useState<string | null>(null);
 
-  const { history, savedVideos, clearHistory, removeFromHistory, removeFromSaved } = useStorage();
+  // Local Custom Playlists state
+  const [isCreatePlaylistOpen, setIsCreatePlaylistOpen] = useState(false);
+  const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
+  const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
+  const [selectedLocalPlaylist, setSelectedLocalPlaylist] = useState<LocalPlaylist | null>(null);
+
+  const { 
+    history, 
+    savedVideos, 
+    clearHistory, 
+    removeFromHistory, 
+    removeFromSaved,
+    localPlaylists,
+    createPlaylist,
+    deletePlaylist,
+    removeVideoFromPlaylist,
+    reorderPlaylist,
+  } = useStorage();
   const { playVideo, currentVideo, isPlayerOpen } = usePlayer();
   const { isAuthenticated, user, signIn } = useAuth();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
+
+  // Keep selectedLocalPlaylist in sync when updated
+  const activeSelectedLocal = selectedLocalPlaylist 
+    ? localPlaylists.find((p) => p.id === selectedLocalPlaylist.id) || null
+    : null;
 
   // Fetch Liked Videos when tab becomes active and user is authenticated
   useEffect(() => {
@@ -472,9 +499,96 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
         )}
 
-        {/* TAB 4: PLAYLISTS (YOUTUBE ACCOUNT) */}
+        {/* TAB 4: PLAYLISTS (LOCAL CUSTOM + YOUTUBE ACCOUNT) */}
         {activeTab === 'playlists' && (
-          <div className="mt-5">
+          <div className="mt-5 space-y-8">
+            {/* SECTION 4A: CUSTOM LOCAL PLAYLISTS */}
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-xs font-semibold text-[#F2F2F2] uppercase tracking-wider flex items-center gap-1.5">
+                    <ListVideo className="w-4 h-4 text-[#FF5F1F]" />
+                    <span>Custom Playlists ({localPlaylists.length})</span>
+                  </h3>
+                  <p className="text-[11px] text-[#A0A0A0] mt-0.5">
+                    Locally organized collections available offline
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setNewPlaylistTitle('');
+                    setNewPlaylistDesc('');
+                    setIsCreatePlaylistOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FF5F1F] text-white hover:bg-[#e65115] transition-all shadow-sm active:scale-95"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Playlist</span>
+                </button>
+              </div>
+
+              {localPlaylists.length === 0 ? (
+                <div className="bg-[#222222]/60 border border-[#2e2e2e] rounded-2xl p-6 text-center max-w-md mx-auto my-4 space-y-3">
+                  <FolderPlus className="w-8 h-8 text-[#A0A0A0]/60 mx-auto" />
+                  <p className="text-xs text-[#A0A0A0]">
+                    You haven't created any custom playlists yet. Tap <strong className="text-[#F2F2F2]">New Playlist</strong> above to start organizing your curated library.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                  {localPlaylists.map((pl) => (
+                    <div
+                      key={pl.id}
+                      onClick={() => {
+                        triggerHaptic('light');
+                        setSelectedLocalPlaylist(pl);
+                      }}
+                      className="bg-[#222222] border border-[#2e2e2e] hover:border-[#FF5F1F]/40 rounded-xl overflow-hidden group cursor-pointer transition-all flex flex-col shadow-sm"
+                    >
+                      <div className="relative aspect-video bg-[#191919] overflow-hidden">
+                        {pl.videos.length > 0 && pl.videos[0].thumbnailUrl ? (
+                          <img
+                            src={pl.videos[0].thumbnailUrl}
+                            alt={pl.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#A0A0A0]">
+                            <ListVideo className="w-8 h-8" />
+                          </div>
+                        )}
+                        <span className="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-[10px] font-semibold text-white px-2 py-0.5 rounded-md flex items-center gap-1 border border-white/10">
+                          <ListVideo className="w-3 h-3 text-[#FF5F1F]" />
+                          <span>{pl.videos.length}</span>
+                        </span>
+                      </div>
+
+                      <div className="p-3.5 flex-1 flex flex-col justify-between">
+                        <div>
+                          <h4 className="text-xs font-semibold text-[#F2F2F2] line-clamp-2 group-hover:text-[#FF5F1F] transition-colors leading-snug">
+                            {pl.title}
+                          </h4>
+                          {pl.description && (
+                            <p className="text-[11px] text-[#A0A0A0] mt-1 line-clamp-1">
+                              {pl.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="mt-3 pt-2 border-t border-[#292929] flex items-center justify-between text-[11px] text-[#A0A0A0]">
+                          <span>Manage Playlist</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[#A0A0A0] group-hover:text-[#FF5F1F] group-hover:translate-x-0.5 transition-all" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 4B: YOUTUBE ACCOUNT PLAYLISTS */}
+            <div className="pt-6 border-t border-[#292929]">
             {!isAuthenticated ? (
               <div className="bg-[#222222] border border-[#333333] rounded-2xl p-6 text-center max-w-md mx-auto my-8 space-y-4 shadow-sm">
                 <div className="w-12 h-12 rounded-full bg-[#292929] border border-[#3a3a3a] flex items-center justify-center mx-auto text-[#FF5F1F]">
@@ -578,6 +692,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                 </div>
               </div>
             )}
+            </div>
           </div>
         )}
 
@@ -770,13 +885,236 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
         )}
 
-        {/* Selected Playlist Modal */}
+        {/* Selected YouTube Cloud Playlist Modal */}
         {selectedPlaylist && (
           <PlaylistModal
             playlist={selectedPlaylist}
             onClose={() => setSelectedPlaylist(null)}
             onShowToast={onShowToast}
           />
+        )}
+
+        {/* Create Local Playlist Modal */}
+        {isCreatePlaylistOpen && (
+          <div 
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
+            onClick={() => setIsCreatePlaylistOpen(false)}
+          >
+            <div 
+              className="w-full max-w-sm bg-[#222222] border border-[#333333] rounded-[20px] p-5 shadow-2xl animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-[#2e2e2e]">
+                <h3 className="text-sm font-semibold text-[#F2F2F2]">Create New Playlist</h3>
+                <button
+                  onClick={() => setIsCreatePlaylistOpen(false)}
+                  className="p-1 text-[#A0A0A0] hover:text-[#F2F2F2]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newPlaylistTitle.trim()) return;
+                  triggerHaptic('light');
+                  createPlaylist(newPlaylistTitle.trim(), newPlaylistDesc.trim());
+                  setIsCreatePlaylistOpen(false);
+                  onShowToast(`Created playlist "${newPlaylistTitle.trim()}"`);
+                }}
+                className="mt-4 space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-medium text-[#A0A0A0] mb-1">
+                    Playlist Title
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Cinema Masterpieces, Architecture..."
+                    value={newPlaylistTitle}
+                    onChange={(e) => setNewPlaylistTitle(e.target.value)}
+                    className="w-full bg-[#191919] border border-[#333333] rounded-xl px-3 py-2 text-xs text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#A0A0A0] mb-1">
+                    Description (optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Notes on this collection..."
+                    value={newPlaylistDesc}
+                    onChange={(e) => setNewPlaylistDesc(e.target.value)}
+                    className="w-full bg-[#191919] border border-[#333333] rounded-xl px-3 py-2 text-xs text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] resize-none"
+                  />
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatePlaylistOpen(false)}
+                    className="px-3 py-2 text-xs font-medium text-[#A0A0A0] hover:text-[#F2F2F2]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!newPlaylistTitle.trim()}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#FF5F1F] hover:bg-[#e65115] text-white disabled:opacity-50 transition-all active:scale-95 shadow-md"
+                  >
+                    Create
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Local Playlist Detail Modal */}
+        {activeSelectedLocal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in"
+            onClick={() => setSelectedLocalPlaylist(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[85vh] bg-[#1c1c1c] border border-[#333333] rounded-[24px] shadow-2xl flex flex-col overflow-hidden animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="p-4 sm:p-5 border-b border-[#2e2e2e] flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm sm:text-base font-semibold text-[#F2F2F2]">
+                    {activeSelectedLocal.title}
+                  </h3>
+                  <p className="text-xs text-[#A0A0A0] mt-0.5">
+                    {activeSelectedLocal.videos.length} videos • {activeSelectedLocal.description || 'Custom local playlist'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      if (confirm(`Delete playlist "${activeSelectedLocal.title}"?`)) {
+                        deletePlaylist(activeSelectedLocal.id);
+                        setSelectedLocalPlaylist(null);
+                        onShowToast('Playlist deleted');
+                      }
+                    }}
+                    className="p-2 text-[#A0A0A0] hover:text-rose-400 hover:bg-[#292929] rounded-xl transition-colors"
+                    title="Delete playlist"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setSelectedLocalPlaylist(null)}
+                    className="p-2 text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929] rounded-xl transition-colors"
+                    title="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Videos List with Reordering */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5">
+                {activeSelectedLocal.videos.length === 0 ? (
+                  <div className="py-12 text-center text-[#A0A0A0]">
+                    <ListVideo className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p className="text-xs">No videos added to this playlist yet.</p>
+                    <p className="text-[11px] text-[#A0A0A0]/60 mt-1">
+                      Tap the three-dots menu on any video card to add it here.
+                    </p>
+                  </div>
+                ) : (
+                  activeSelectedLocal.videos.map((vid, idx) => (
+                    <div
+                      key={vid.id}
+                      className="flex items-center gap-3 p-2.5 bg-[#242424] hover:bg-[#292929] rounded-xl group transition-all"
+                    >
+                      {/* Play trigger */}
+                      <div 
+                        onClick={() => {
+                          triggerHaptic('light');
+                          playVideo(vid);
+                        }}
+                        className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer"
+                      >
+                        <div className="relative w-20 aspect-video rounded-lg overflow-hidden bg-black shrink-0">
+                          <img src={vid.thumbnailUrl} alt={vid.title} className="w-full h-full object-cover" />
+                          <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Play className="w-4 h-4 text-white fill-white" />
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-xs font-medium text-[#F2F2F2] line-clamp-1 group-hover:text-[#FF5F1F] transition-colors">
+                            {vid.title}
+                          </h4>
+                          <p className="text-[10px] text-[#A0A0A0] truncate mt-0.5">
+                            {vid.channelTitle}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Reorder and Delete actions */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            reorderPlaylist(activeSelectedLocal.id, idx, idx - 1);
+                          }}
+                          disabled={idx === 0}
+                          className="p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] disabled:opacity-20 transition-opacity"
+                          title="Move up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            reorderPlaylist(activeSelectedLocal.id, idx, idx + 1);
+                          }}
+                          disabled={idx === activeSelectedLocal.videos.length - 1}
+                          className="p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] disabled:opacity-20 transition-opacity"
+                          title="Move down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            triggerHaptic('light');
+                            removeVideoFromPlaylist(activeSelectedLocal.id, vid.id);
+                            onShowToast('Removed from playlist');
+                          }}
+                          className="p-1.5 text-[#A0A0A0] hover:text-rose-400 transition-colors ml-1"
+                          title="Remove from playlist"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Footer */}
+              {activeSelectedLocal.videos.length > 0 && (
+                <div className="p-4 border-t border-[#2e2e2e] flex items-center justify-between bg-[#191919]">
+                  <button
+                    onClick={() => {
+                      triggerHaptic('light');
+                      playVideo(activeSelectedLocal.videos[0]);
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF5F1F] hover:bg-[#e65115] text-white text-xs font-semibold shadow-md active:scale-95 transition-all"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-white" />
+                    <span>Play All</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
       </div>
