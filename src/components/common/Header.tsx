@@ -26,7 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 bg-[#191919]/90 backdrop-blur-md border-b border-[#292929] transition-colors">
+    <header className="sticky top-0 z-30 bg-[#191919]/90 backdrop-blur-md border-b border-[#292929] transition-colors pt-[env(safe-area-inset-top,0px)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
         <div 
           onClick={() => {

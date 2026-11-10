@@ -98,8 +98,10 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const clearHistory = () => {
     setHistory([]);
+    setPositions({});
     try {
       localStorage.removeItem(HISTORY_KEY);
+      localStorage.removeItem(POSITIONS_KEY);
     } catch (e) {
       console.error(e);
     }

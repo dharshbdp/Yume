@@ -27,6 +27,18 @@ html, body {
   user-select: none;
   -webkit-font-smoothing: antialiased;
   box-sizing: border-box;
+  touch-action: manipulation;
+}
+
+html {
+  height: -webkit-fill-available;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-height: -webkit-fill-available;
+  overscroll-behavior-y: none;
 }
 
 *, *::before, *::after {

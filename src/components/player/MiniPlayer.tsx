@@ -50,7 +50,7 @@ export const MiniPlayer: React.FC = () => {
         triggerHaptic('selection');
         expandPlayer();
       }}
-      className="fixed bottom-[calc(56px+max(env(safe-area-inset-bottom),8px))] md:bottom-6 left-2 right-2 md:left-auto md:right-8 md:w-[380px] z-40 bg-[#222222]/95 border border-[#333333] backdrop-blur-md rounded-2xl p-2 shadow-2xl flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all animate-slide-up group overflow-hidden"
+      className="fixed bottom-[calc(56px+max(env(safe-area-inset-bottom,0px),8px))] md:bottom-6 left-2 right-2 md:left-auto md:right-8 md:w-[380px] z-40 bg-[#222222]/95 border border-[#333333] backdrop-blur-md rounded-2xl p-2 shadow-2xl flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all animate-slide-up group overflow-hidden touch-manipulation"
     >
       {/* Thumbnail with active playing badge */}
       <div className="relative w-14 aspect-video rounded-lg overflow-hidden bg-black shrink-0">

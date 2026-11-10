@@ -133,7 +133,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
   return (
     <div
-      className={`min-h-screen relative w-full ${
+      className={`min-h-screen min-h-[100dvh] relative w-full overflow-x-hidden ${
         hasMiniPlayer ? 'pb-36' : 'pb-24'
       } transition-all`}
       onTouchStart={handleTouchStart}
@@ -194,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
         {/* Feed: 1 column on mobile with full viewport width, multi-column on desktop */}
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 pt-1">
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <SkeletonCard key={i} />
             ))}
@@ -217,7 +217,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
           />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 pt-1">
               {videos.map((video) => (
                 <VideoCard
                   key={video.id}

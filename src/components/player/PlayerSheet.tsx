@@ -165,14 +165,18 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
 
   return (
     <div 
-      className={`fixed inset-0 z-50 bg-[#191919] flex flex-col overflow-hidden transition-all duration-300 ease-out ${
+      className={`fixed inset-0 z-50 bg-[#191919] flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
         isPlayerOpen 
           ? 'translate-y-0 opacity-100 pointer-events-auto' 
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
+      style={{
+        height: '100dvh',
+        maxHeight: '100dvh',
+      }}
     >
       {/* Top Header Bar */}
-      <div className="shrink-0 h-12 px-3 sm:px-6 flex items-center justify-between bg-[#191919] border-b border-[#222222] max-w-7xl mx-auto w-full">
+      <div className="shrink-0 h-11 px-3 sm:px-6 flex items-center justify-between bg-[#191919] border-b border-[#222222] max-w-7xl mx-auto w-full z-30 pt-[env(safe-area-inset-top,0px)]">
         <button
           onClick={() => {
             triggerHaptic('selection');
@@ -181,10 +185,10 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
           className="p-2 -ml-1 text-[#A0A0A0] hover:text-[#F2F2F2] rounded-full active:scale-90 transition-transform min-w-[44px] min-h-[44px] flex items-center justify-center"
           aria-label="Minimize player"
         >
-          <ChevronDown className="w-6 h-6" />
+          <ChevronDown className="w-5 h-5" />
         </button>
 
-        <span className="text-xs font-semibold text-[#A0A0A0] tracking-wider uppercase">
+        <span className="text-[11px] font-semibold text-[#A0A0A0] tracking-wider uppercase">
           Now Playing
         </span>
 
@@ -193,18 +197,18 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
           className="p-2 -mr-1 text-[#A0A0A0] hover:text-[#FF5F1F] rounded-full active:scale-90 transition-transform min-w-[44px] min-h-[44px] flex items-center justify-center"
           aria-label="Share video"
         >
-          <Share2 className="w-5 h-5" />
+          <Share2 className="w-4 h-4" />
         </button>
       </div>
 
       {/* Main Content: Responsive layout */}
       <div className="flex-1 overflow-y-auto overscroll-contain w-full">
-        <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-12 lg:gap-8 lg:p-6 pb-28">
+        <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-12 lg:gap-8 lg:p-6 pb-36 sm:pb-28">
           
           {/* Left Column on Desktop / Top section on Mobile: Player + Details */}
           <div className="lg:col-span-8 space-y-3.5">
-            {/* 16:9 Video Player Container (Pinned at top on mobile, rounded on desktop) */}
-            <div className="shrink-0 w-full aspect-video bg-black sticky top-0 z-20 sm:static lg:rounded-2xl lg:overflow-hidden lg:shadow-2xl">
+            {/* 16:9 Video Player Container (Sticky on mobile with elevation, rounded on desktop) */}
+            <div className="shrink-0 w-full aspect-video max-h-[calc(100dvh-52px)] bg-black sticky top-0 z-20 sm:static lg:rounded-2xl lg:overflow-hidden shadow-xl border-b border-[#292929] lg:border-none transition-all duration-200">
               <VideoPlayer 
                 videoId={currentVideo.id} 
                 onEnded={() => {

@@ -28,7 +28,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentScreen, onSelectScr
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 md:left-1/2 md:-translate-x-1/2 md:max-w-sm md:bottom-5 md:rounded-full md:border md:border-[#333333] md:shadow-2xl z-40 bg-[#191919]/95 backdrop-blur-lg border-t border-[#292929] pb-[max(env(safe-area-inset-bottom),8px)] md:pb-2 pt-2 px-6 transition-all duration-200">
+    <nav className="fixed bottom-0 left-0 right-0 md:left-1/2 md:-translate-x-1/2 md:max-w-sm md:bottom-5 md:rounded-full md:border md:border-[#333333] md:shadow-2xl z-40 bg-[#191919]/95 backdrop-blur-lg border-t border-[#292929] pb-[max(env(safe-area-inset-bottom,0px),8px)] md:pb-2 pt-2 px-6 transition-all duration-200 touch-manipulation">
       <div className="max-w-md mx-auto flex items-center justify-around">
         {navItems.map((item) => {
           const isActive = currentScreen === item.id;

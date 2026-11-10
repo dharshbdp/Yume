@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Search, X, SlidersHorizontal, Clock, Sparkles, AlertCircle, Check } from 'lucide-react';
 import { VideoCard } from '../common/VideoCard';
 import { SkeletonCard } from '../common/SkeletonCard';
@@ -36,6 +36,17 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
 
   const { currentVideo, isPlayerOpen } = usePlayer();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Automatically focus search input when entering the Search screen without active query
+  useEffect(() => {
+    if (!activeQuery) {
+      const timer = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [activeQuery]);
 
   const saveRecentSearch = (searchTerm: string) => {
     if (!searchTerm.trim()) return;
@@ -121,55 +132,61 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     setQuery('');
     setActiveQuery('');
     setResults([]);
+    setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 50);
   };
 
   return (
-    <div className={`min-h-screen pt-3 ${hasMiniPlayer ? 'pb-36' : 'pb-24'} transition-all`}>
+    <div className={`min-h-screen min-h-[100dvh] pt-1 overflow-x-hidden ${hasMiniPlayer ? 'pb-36' : 'pb-24'} transition-all`}>
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         
-        {/* Search Input Bar with Android Keyboard Optimization */}
-        <form onSubmit={handleSubmit} className="relative flex items-center gap-2.5">
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A0A0A0]" />
-            <input
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck="false"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search cinema, essays, 4K..."
-              className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={handleClear}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] min-w-[36px] min-h-[36px] flex items-center justify-center"
-                aria-label="Clear query"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+        {/* Sticky Search Input Bar with Android Keyboard Optimization */}
+        <div className="sticky top-0 z-20 bg-[#191919]/95 backdrop-blur-md pt-2 pb-2.5 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-[#222222]">
+          <form onSubmit={handleSubmit} className="relative flex items-center gap-2.5 max-w-7xl mx-auto">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A0A0A0]" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck="false"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search cinema, essays, 4K..."
+                className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                  aria-label="Clear query"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
 
-          {/* Filter Bottom Sheet Trigger */}
-          <button
-            type="button"
-            onClick={handleOpenFilters}
-            className={`p-2.5 rounded-2xl border transition-all active:scale-95 min-w-[42px] min-h-[42px] flex items-center justify-center ${
-              sortBy !== 'relevance'
-                ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
-                : 'bg-[#222222] border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#444444]'
-            }`}
+            {/* Filter Bottom Sheet Trigger */}
+            <button
+              type="button"
+              onClick={handleOpenFilters}
+              className={`p-2.5 rounded-2xl border transition-all active:scale-95 min-w-[42px] min-h-[42px] flex items-center justify-center ${
+                sortBy !== 'relevance'
+                  ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
+                  : 'bg-[#222222] border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#444444]'
+              }`}
             aria-label="Search filters"
             title="Search filters"
           >
             <SlidersHorizontal className="w-4 h-4" />
           </button>
         </form>
+      </div>
 
         {/* When no active query, show Search Suggestions & Recent Searches */}
         {!activeQuery && !isLoading && (
@@ -250,7 +267,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
         {/* Search Results Feed */}
         <div className="mt-5">
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
               {[1, 2, 3, 4].map((i) => (
                 <SkeletonCard key={i} />
               ))}
@@ -279,7 +296,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
                   {results.map((video) => (
                     <VideoCard
                       key={video.id}

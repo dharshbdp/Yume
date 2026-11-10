@@ -178,13 +178,13 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       </div>
 
       {/* Video Information with Refined Spacing */}
-      <div className="mt-3 px-0.5 flex flex-col justify-between flex-1">
+      <div className="mt-2.5 sm:mt-3 px-0.5 flex flex-col justify-between flex-1">
         <div>
           <h3 className="text-[14px] sm:text-[15px] font-medium text-[#F2F2F2] line-clamp-2 leading-snug tracking-tight group-hover:text-[#FF5F1F] transition-colors">
             {video.title}
           </h3>
 
-          <div className="flex items-center gap-2 mt-1.5 text-xs text-[#A0A0A0]">
+          <div className="flex items-center gap-2 mt-1 sm:mt-1.5 text-xs text-[#A0A0A0]">
             <span className="font-normal text-[#F2F2F2]/80 truncate max-w-[180px]">
               {video.channelTitle}
             </span>

@@ -46,8 +46,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const recentWatched = history.slice(0, 5);
 
   return (
-    <div className={`min-h-screen pt-4 transition-all ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className={`min-h-screen min-h-[100dvh] pt-4 overflow-x-hidden transition-all ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         
         {/* Tabs Row with Refined Spacing */}
         <div className="flex items-center justify-between border-b border-[#292929] pb-3.5">
@@ -201,7 +201,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                     Full Watch History ({history.length})
                   </h3>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
                     {history.map((video) => (
                       <VideoCard
                         key={`${video.id}-${video.watchedAt}`}
@@ -231,7 +231,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                 onAction={() => onSelectScreen('home')}
               />
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
                 {savedVideos.map((video) => (
                   <VideoCard
                     key={video.id}
