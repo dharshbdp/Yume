@@ -116,3 +116,4 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 - **`X-Frame-Options: SAMEORIGIN`:** Protects against UI redressing / clickjacking while permitting official YouTube iframe player interactions.
 - **`Referrer-Policy: strict-origin-when-cross-origin`:** Protects sensitive URLs and query parameters from leaking across third-party origins.
 - **`Permissions-Policy`:** Restricts browser access to camera, microphone, and geolocation APIs.
+

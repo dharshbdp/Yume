@@ -59,3 +59,4 @@ export function rankShorts(candidates: Video[], profile: ShortsInterestProfile):
   scored.sort((a, b) => b.score - a.score);
   return scored.map((s) => s.video);
 }
+

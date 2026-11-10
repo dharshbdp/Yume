@@ -172,3 +172,4 @@ All persistent client-side data is partitioned by `accountId` (`'guest'` or Goog
 | **Recent Searches** | LocalStorage | `yume_recent_searches_<accountId>` | Recent search query strings |
 | **Behavioural Telemetry** | IndexedDB / Local | `yume_telemetry_events_<accountId>` | Structured interaction events buffer |
 | **Custom Local Playlists** | LocalStorage | `yume_local_playlists_<accountId>` | Custom user playlists and items |
+

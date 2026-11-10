@@ -120,3 +120,4 @@ npx tsx tests/intelligence/analytics.test.ts
 # Run production build and TypeScript check
 npm run build
 ```
+

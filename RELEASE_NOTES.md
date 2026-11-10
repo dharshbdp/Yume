@@ -60,3 +60,4 @@ All 7 automated intelligence test suites pass with 100% clean exit codes:
 - `tests/intelligence/analytics.test.ts` — CTR, Shannon diversity entropy, and daily API quota tracking
 
 Production TypeScript compilation and Vite bundling (`tsc -b && vite build`) execute cleanly with zero errors.
+
