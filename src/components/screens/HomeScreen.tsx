@@ -81,7 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
   // Touch event handlers for mobile pull-to-refresh
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (window.scrollY <= 2) {
+    if (window.scrollY <= 1) {
       touchStartY.current = e.touches[0].clientY;
       isPulling.current = true;
     } else {
@@ -94,11 +94,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
     const currentY = e.touches[0].clientY;
     const diff = currentY - touchStartY.current;
 
-    if (diff > 0 && window.scrollY <= 2) {
-      const dampened = Math.min(diff * 0.45, 90);
+    // If swiping upwards, user is scrolling down through videos - cancel pull gesture immediately
+    if (diff < 0) {
+      isPulling.current = false;
+      if (pullDistance > 0) setPullDistance(0);
+      return;
+    }
+
+    if (diff > 8 && window.scrollY <= 1) {
+      const dampened = Math.min((diff - 8) * 0.4, 80);
       setPullDistance(dampened);
-    } else {
-      setPullDistance(0);
     }
   };
 
@@ -133,12 +138,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
   return (
     <div
-      className={`min-h-screen min-h-[100dvh] relative w-full overflow-x-hidden ${
+      className={`min-h-screen relative w-full ${
         hasMiniPlayer ? 'pb-36' : 'pb-24'
-      } transition-all`}
+      }`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      style={{ touchAction: 'pan-y' }}
     >
       {/* Visual Pull-To-Refresh Indicator */}
       <div

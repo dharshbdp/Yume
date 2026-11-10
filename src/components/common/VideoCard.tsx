@@ -62,7 +62,8 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             src={video.thumbnailUrl}
             alt={video.title}
             loading="lazy"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            draggable={false}
+            className="w-full h-full object-cover pointer-events-none select-none group-hover:scale-105 transition-transform duration-300"
           />
           {video.duration && (
             <span className="absolute bottom-1 right-1 bg-black/80 backdrop-blur-sm text-[10px] text-[#F2F2F2] font-medium px-1 py-0.5 rounded">
@@ -113,15 +114,17 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   return (
     <article
       onClick={handleCardClick}
-      className="group cursor-pointer active:scale-[0.985] transition-all duration-200 flex flex-col"
+      className="group cursor-pointer transition-all duration-200 flex flex-col touch-pan-y select-none"
+      style={{ touchAction: 'pan-y' }}
     >
       {/* Cinematic 16:9 Thumbnail Container */}
-      <div className="relative aspect-video w-full rounded-[15px] overflow-hidden bg-[#222222] shadow-sm">
+      <div className="relative aspect-video w-full rounded-[15px] overflow-hidden bg-[#222222] shadow-sm select-none">
         <img
           src={video.thumbnailUrl}
           alt={video.title}
           loading="lazy"
-          className="w-full h-full object-cover group-hover:scale-[1.025] transition-transform duration-500 ease-out"
+          draggable={false}
+          className="w-full h-full object-cover pointer-events-none select-none group-hover:scale-[1.025] transition-transform duration-500 ease-out"
         />
 
         {/* Subtle dark gradient overlay on hover */}
