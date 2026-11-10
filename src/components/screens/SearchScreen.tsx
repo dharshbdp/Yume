@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Search, X, SlidersHorizontal, Clock, Sparkles, AlertCircle, Check } from 'lucide-react';
 import { VideoCard } from '../common/VideoCard';
 import { SkeletonCard } from '../common/SkeletonCard';
@@ -8,14 +8,39 @@ import { SEARCH_SUGGESTIONS } from '../../api/mockData';
 import { Video, SearchSortFilter } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 import { usePlayer } from '../../context/PlayerContext';
+import { useAuth } from '../../context/AuthContext';
 
 interface SearchScreenProps {
   onShowToast: (message: string) => void;
 }
 
-const SEARCH_HISTORY_KEY = 'yume_recent_searches';
+function getSearchHistoryKey(accountId?: string | null): string {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  return `yume_recent_searches_${sanitized}`;
+}
+
+const loadStoredSearches = (key: string): string[] => {
+  try {
+    let stored = localStorage.getItem(key);
+    // Legacy migration for guest searches
+    if (!stored && key === 'yume_recent_searches_guest') {
+      const legacy = localStorage.getItem('yume_recent_searches');
+      if (legacy) {
+        localStorage.setItem(key, legacy);
+        stored = legacy;
+      }
+    }
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+};
 
 export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
+  const { user } = useAuth();
+  const accountId = user?.id || 'guest';
+  const searchHistoryKey = getSearchHistoryKey(accountId);
+
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const [sortBy, setSortBy] = useState<SearchSortFilter>('relevance');
@@ -25,14 +50,12 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem(SEARCH_HISTORY_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadStoredSearches(searchHistoryKey));
+
+  // Re-hydrate recent searches when active account switches
+  useEffect(() => {
+    setRecentSearches(loadStoredSearches(searchHistoryKey));
+  }, [searchHistoryKey]);
 
   const { currentVideo, isPlayerOpen } = usePlayer();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
@@ -54,7 +77,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     setRecentSearches((prev) => {
       const updated = [term, ...prev.filter((item) => item !== term)].slice(0, 8);
       try {
-        localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+        localStorage.setItem(searchHistoryKey, JSON.stringify(updated));
       } catch (e) {
         // ignore
       }
@@ -68,7 +91,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     setRecentSearches((prev) => {
       const updated = prev.filter((t) => t !== term);
       try {
-        localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+        localStorage.setItem(searchHistoryKey, JSON.stringify(updated));
       } catch (e) {
         // ignore
       }
@@ -204,7 +227,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                     onClick={() => {
                       triggerHaptic('light');
                       setRecentSearches([]);
-                      localStorage.removeItem(SEARCH_HISTORY_KEY);
+                      localStorage.removeItem(searchHistoryKey);
                     }}
                     className="text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors py-1"
                   >

@@ -16,19 +16,20 @@ import { SubscriptionsScreen } from './components/screens/SubscriptionsScreen';
 import { LibraryScreen } from './components/screens/LibraryScreen';
 import { Screen } from './types';
 
-const AppContent: React.FC = () => {
+interface AppContentProps {
+  showToast: (message: string) => void;
+  toastMessage: string | null;
+  onClearToast: () => void;
+}
+
+const AppContent: React.FC<AppContentProps> = ({ showToast, toastMessage, onClearToast }) => {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [keyVersion, setKeyVersion] = useState(0);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
 
   const { isPlayerOpen, minimizePlayer } = usePlayer();
-
-  const showToast = (message: string) => {
-    setToastMessage(message);
-  };
 
   const handleKeyUpdated = () => {
     setKeyVersion((prev) => prev + 1);
@@ -75,83 +76,90 @@ const AppContent: React.FC = () => {
   }, [isPlayerOpen, isAccountModalOpen, isApiKeyModalOpen, currentScreen, minimizePlayer]);
 
   return (
-    <AuthProvider onAuthToast={showToast}>
-      <RecommendationProvider>
-        <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
-          {/* Top Header */}
-          <Header
-            currentScreen={currentScreen}
-            onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-            onOpenAccountModal={() => setIsAccountModalOpen(true)}
+    <div className="min-h-screen min-h-[100dvh] bg-[#191919] text-[#F2F2F2] w-full relative flex flex-col overflow-x-clip">
+      {/* Top Header */}
+      <Header
+        currentScreen={currentScreen}
+        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+        onOpenAccountModal={() => setIsAccountModalOpen(true)}
+        onSelectScreen={(screen) => setCurrentScreen(screen)}
+        installPrompt={installPrompt}
+        onInstallApp={handleInstallApp}
+      />
+
+      {/* Screen Views */}
+      <main className="flex-1 w-full">
+        {currentScreen === 'home' && (
+          <HomeScreen key={keyVersion} onShowToast={showToast} />
+        )}
+        {currentScreen === 'subscriptions' && (
+          <SubscriptionsScreen
             onSelectScreen={(screen) => setCurrentScreen(screen)}
-            installPrompt={installPrompt}
-            onInstallApp={handleInstallApp}
-          />
-
-          {/* Screen Views */}
-          <main className="flex-1 w-full">
-            {currentScreen === 'home' && (
-              <HomeScreen key={keyVersion} onShowToast={showToast} />
-            )}
-            {currentScreen === 'subscriptions' && (
-              <SubscriptionsScreen
-                onSelectScreen={(screen) => setCurrentScreen(screen)}
-                onShowToast={showToast}
-              />
-            )}
-            {currentScreen === 'search' && (
-              <SearchScreen key={keyVersion} onShowToast={showToast} />
-            )}
-            {currentScreen === 'library' && (
-              <LibraryScreen
-                onSelectScreen={(screen) => setCurrentScreen(screen)}
-                onShowToast={showToast}
-              />
-            )}
-          </main>
-
-          {/* Floating MiniPlayer when video is active but player sheet is minimized */}
-          <MiniPlayer />
-
-          {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
-          <PlayerSheet onShowToast={showToast} />
-
-          {/* Bottom Navigation */}
-          <BottomNav
-            currentScreen={currentScreen}
-            onSelectScreen={(screen) => {
-              setCurrentScreen(screen);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-
-          {/* Modals & Toasts */}
-          <ApiKeyModal
-            isOpen={isApiKeyModalOpen}
-            onClose={() => setIsApiKeyModalOpen(false)}
-            onKeyUpdated={handleKeyUpdated}
-          />
-
-          <AccountModal
-            isOpen={isAccountModalOpen}
-            onClose={() => setIsAccountModalOpen(false)}
             onShowToast={showToast}
           />
+        )}
+        {currentScreen === 'search' && (
+          <SearchScreen key={keyVersion} onShowToast={showToast} />
+        )}
+        {currentScreen === 'library' && (
+          <LibraryScreen
+            onSelectScreen={(screen) => setCurrentScreen(screen)}
+            onShowToast={showToast}
+          />
+        )}
+      </main>
 
-          <Toast message={toastMessage} onClear={() => setToastMessage(null)} />
-        </div>
-      </RecommendationProvider>
-    </AuthProvider>
+      {/* Floating MiniPlayer when video is active but player sheet is minimized */}
+      <MiniPlayer />
+
+      {/* Fullscreen / Sheet Video Player (persistent so audio/video never unmounts) */}
+      <PlayerSheet onShowToast={showToast} />
+
+      {/* Bottom Navigation */}
+      <BottomNav
+        currentScreen={currentScreen}
+        onSelectScreen={(screen) => {
+          setCurrentScreen(screen);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      {/* Modals & Toasts */}
+      <ApiKeyModal
+        isOpen={isApiKeyModalOpen}
+        onClose={() => setIsApiKeyModalOpen(false)}
+        onKeyUpdated={handleKeyUpdated}
+      />
+
+      <AccountModal
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+        onShowToast={showToast}
+      />
+
+      <Toast message={toastMessage} onClear={onClearToast} />
+    </div>
   );
 };
 
 export const App: React.FC = () => {
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const showToast = (message: string) => setToastMessage(message);
+
   return (
-    <StorageProvider>
-      <PlayerProvider>
-        <AppContent />
-      </PlayerProvider>
-    </StorageProvider>
+    <AuthProvider onAuthToast={showToast}>
+      <StorageProvider>
+        <PlayerProvider>
+          <RecommendationProvider>
+            <AppContent
+              showToast={showToast}
+              toastMessage={toastMessage}
+              onClearToast={() => setToastMessage(null)}
+            />
+          </RecommendationProvider>
+        </PlayerProvider>
+      </StorageProvider>
+    </AuthProvider>
   );
 };
 

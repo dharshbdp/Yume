@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Video, WatchHistoryItem } from '../types';
+import { useAuth } from './AuthContext';
 
 interface StorageContextType {
   history: WatchHistoryItem[];
@@ -14,66 +15,146 @@ interface StorageContextType {
   getPlaybackPosition: (videoId: string) => number;
 }
 
-const HISTORY_KEY = 'yume_watch_history';
-const SAVED_KEY = 'yume_saved_videos';
-const POSITIONS_KEY = 'yume_playback_positions';
+const HISTORY_PREFIX = 'yume_watch_history_';
+const SAVED_PREFIX = 'yume_saved_videos_';
+const POSITIONS_PREFIX = 'yume_playback_positions_';
+
+export function getHistoryKey(accountId: string): string {
+  return `${HISTORY_PREFIX}${accountId}`;
+}
+
+export function getSavedKey(accountId: string): string {
+  return `${SAVED_PREFIX}${accountId}`;
+}
+
+export function getPositionsKey(accountId: string): string {
+  return `${POSITIONS_PREFIX}${accountId}`;
+}
+
+function loadStoredArray<T>(key: string, legacyKey?: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+    if (legacyKey) {
+      const legacyRaw = localStorage.getItem(legacyKey);
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw);
+        localStorage.setItem(key, legacyRaw);
+        return parsed;
+      }
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+function loadStoredObject<T>(key: string, legacyKey?: string): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+    if (legacyKey) {
+      const legacyRaw = localStorage.getItem(legacyKey);
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw);
+        localStorage.setItem(key, legacyRaw);
+        return parsed;
+      }
+    }
+    return {} as T;
+  } catch {
+    return {} as T;
+  }
+}
 
 const StorageContext = createContext<StorageContextType | undefined>(undefined);
 
 export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [history, setHistory] = useState<WatchHistoryItem[]>(() => {
-    try {
-      const stored = localStorage.getItem(HISTORY_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
+  // Extract active Google Account ID safely if AuthContext is mounted
+  let activeAccountId = 'guest';
+  try {
+    const auth = useAuth();
+    if (auth && auth.user?.id) {
+      activeAccountId = auth.user.id;
     }
-  });
+  } catch {
+    // Defaults safely to 'guest' in isolated tests or unmounted auth
+  }
 
-  const [savedVideos, setSavedVideos] = useState<Video[]>(() => {
-    try {
-      const stored = localStorage.getItem(SAVED_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
+  const [history, setHistory] = useState<WatchHistoryItem[]>(() =>
+    loadStoredArray<WatchHistoryItem>(
+      getHistoryKey(activeAccountId),
+      activeAccountId === 'guest' ? 'yume_watch_history' : undefined
+    )
+  );
+
+  const [savedVideos, setSavedVideos] = useState<Video[]>(() =>
+    loadStoredArray<Video>(
+      getSavedKey(activeAccountId),
+      activeAccountId === 'guest' ? 'yume_saved_videos' : undefined
+    )
+  );
+
+  const [positions, setPositions] = useState<Record<string, number>>(() =>
+    loadStoredObject<Record<string, number>>(
+      getPositionsKey(activeAccountId),
+      activeAccountId === 'guest' ? 'yume_playback_positions' : undefined
+    )
+  );
+
+  const activeAccountRef = useRef<string>(activeAccountId);
+
+  // Dynamically re-hydrate storage state whenever the active Google account switches
+  useEffect(() => {
+    if (activeAccountRef.current !== activeAccountId) {
+      activeAccountRef.current = activeAccountId;
+      setHistory(
+        loadStoredArray<WatchHistoryItem>(
+          getHistoryKey(activeAccountId),
+          activeAccountId === 'guest' ? 'yume_watch_history' : undefined
+        )
+      );
+      setSavedVideos(
+        loadStoredArray<Video>(
+          getSavedKey(activeAccountId),
+          activeAccountId === 'guest' ? 'yume_saved_videos' : undefined
+        )
+      );
+      setPositions(
+        loadStoredObject<Record<string, number>>(
+          getPositionsKey(activeAccountId),
+          activeAccountId === 'guest' ? 'yume_playback_positions' : undefined
+        )
+      );
     }
-  });
+  }, [activeAccountId]);
 
-  const [positions, setPositions] = useState<Record<string, number>>(() => {
-    try {
-      const stored = localStorage.getItem(POSITIONS_KEY);
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  // Sync history to LocalStorage
+  // Sync history to account-partitioned LocalStorage key
   useEffect(() => {
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      localStorage.setItem(getHistoryKey(activeAccountId), JSON.stringify(history));
     } catch (e) {
       console.error('Failed to save history to localStorage', e);
     }
-  }, [history]);
+  }, [history, activeAccountId]);
 
-  // Sync saved videos to LocalStorage
+  // Sync saved videos to account-partitioned LocalStorage key
   useEffect(() => {
     try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(savedVideos));
+      localStorage.setItem(getSavedKey(activeAccountId), JSON.stringify(savedVideos));
     } catch (e) {
       console.error('Failed to save bookmarks to localStorage', e);
     }
-  }, [savedVideos]);
+  }, [savedVideos, activeAccountId]);
 
-  // Sync positions to LocalStorage
+  // Sync positions to account-partitioned LocalStorage key
   useEffect(() => {
     try {
-      localStorage.setItem(POSITIONS_KEY, JSON.stringify(positions));
+      localStorage.setItem(getPositionsKey(activeAccountId), JSON.stringify(positions));
     } catch (e) {
       console.error('Failed to save playback positions', e);
     }
-  }, [positions]);
+  }, [positions, activeAccountId]);
 
   const addToHistory = (video: Video) => {
     setHistory((prev) => {
@@ -100,8 +181,8 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setHistory([]);
     setPositions({});
     try {
-      localStorage.removeItem(HISTORY_KEY);
-      localStorage.removeItem(POSITIONS_KEY);
+      localStorage.removeItem(getHistoryKey(activeAccountId));
+      localStorage.removeItem(getPositionsKey(activeAccountId));
     } catch (e) {
       console.error(e);
     }
