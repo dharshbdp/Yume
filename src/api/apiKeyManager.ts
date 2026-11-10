@@ -8,7 +8,7 @@ export function getApiKey(): string {
   }
   
   // Fallback to Vite environment variable
-  const envKey = import.meta.env.VITE_YOUTUBE_API_KEY;
+  const envKey = import.meta?.env?.VITE_YOUTUBE_API_KEY;
   if (envKey && envKey.trim().length > 0 && envKey !== 'your_youtube_api_key_here') {
     return envKey.trim();
   }

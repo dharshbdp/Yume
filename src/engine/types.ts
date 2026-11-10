@@ -23,11 +23,20 @@ export interface RecommendationFeedback {
 export interface ScoredVideo {
   video: Video;
   score: number;
+  isSubscribed: boolean;
+  subscriptionBoost: number;
+  channelAffinityBoost: number;
+  categoryAffinityBoost: number;
   reasons: string[];
 }
 
 export interface VideoProvenance {
   score: number;
+  channelId?: string;
+  isSubscribed: boolean;
+  subscriptionBoost: number;
+  channelAffinityBoost: number;
+  categoryAffinityBoost: number;
   reasons: string[];
 }
 

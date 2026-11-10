@@ -62,8 +62,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // 2. For each channel, fetch latest uploads using the UU uploads playlist convention
     const playlistPromises = channels.map(async (sub: any) => {
-      const channelId = sub.snippet?.resourceId?.channelId || sub.id;
-      if (!channelId) return [];
+      const channelId = sub.snippet?.resourceId?.channelId;
+      if (!channelId || !channelId.startsWith('UC')) return [];
 
       const uploadsPlaylistId = channelId.startsWith('UC')
         ? 'UU' + channelId.slice(2)

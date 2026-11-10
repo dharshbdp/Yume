@@ -35,18 +35,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     // 1. Single-page mode if specific pageToken requested
     if (pageToken) {
       const data = await fetchSubscriptions(auth.accessToken, pageToken);
-      const subscriptions = (data.items || []).map((item: any) => ({
-        id: item.id,
-        channelId: item.snippet?.resourceId?.channelId || item.id,
-        title: item.snippet?.title || 'Unknown Channel',
-        description: item.snippet?.description || '',
-        thumbnailUrl:
-          item.snippet?.thumbnails?.high?.url ||
-          item.snippet?.thumbnails?.medium?.url ||
-          item.snippet?.thumbnails?.default?.url ||
-          '',
-        totalItemCount: item.contentDetails?.totalItemCount || 0,
-      }));
+      const subscriptions = (data.items || [])
+        .map((item: any) => ({
+          id: item.id,
+          channelId: item.snippet?.resourceId?.channelId,
+          title: item.snippet?.title || 'Unknown Channel',
+          description: item.snippet?.description || '',
+          thumbnailUrl:
+            item.snippet?.thumbnails?.high?.url ||
+            item.snippet?.thumbnails?.medium?.url ||
+            item.snippet?.thumbnails?.default?.url ||
+            '',
+          totalItemCount: item.contentDetails?.totalItemCount || 0,
+        }))
+        .filter((sub: any) => Boolean(sub.channelId));
 
       console.log('[Subscriptions API Diagnostics]', {
         mode: 'single-page',
@@ -100,18 +102,29 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       });
     });
 
-    const subscriptions = rawItems.map((item: any) => ({
-      id: item.id,
-      channelId: item.snippet?.resourceId?.channelId || item.id,
-      title: item.snippet?.title || 'Unknown Channel',
-      description: item.snippet?.description || '',
-      thumbnailUrl:
-        item.snippet?.thumbnails?.high?.url ||
-        item.snippet?.thumbnails?.medium?.url ||
-        item.snippet?.thumbnails?.default?.url ||
-        '',
-      totalItemCount: item.contentDetails?.totalItemCount || 0,
-    }));
+    const subscriptions = rawItems
+      .map((item: any) => ({
+        id: item.id,
+        channelId: item.snippet?.resourceId?.channelId,
+        title: item.snippet?.title || 'Unknown Channel',
+        description: item.snippet?.description || '',
+        thumbnailUrl:
+          item.snippet?.thumbnails?.high?.url ||
+          item.snippet?.thumbnails?.medium?.url ||
+          item.snippet?.thumbnails?.default?.url ||
+          '',
+        totalItemCount: item.contentDetails?.totalItemCount || 0,
+      }))
+      .filter((sub: any) => Boolean(sub.channelId));
+
+    // Audit target creators check (Requirement 1 & 7)
+    const is3B1BSubscribed = subscriptions.some((s) => s.channelId === 'UCYO_jab_esuFRV4b17AJtAw');
+    const isKurzgesagtSubscribed = subscriptions.some((s) => s.channelId === 'UCsXVk37bltHxD1rDPwtNM8Q');
+    console.log('[Subscription Audit] Target Creators Check:', {
+      totalSubscriptionsRetrieved: subscriptions.length,
+      '3Blue1Brown (UCYO_jab_esuFRV4b17AJtAw)': is3B1BSubscribed,
+      'Kurzgesagt (UCsXVk37bltHxD1rDPwtNM8Q)': isKurzgesagtSubscribed,
+    });
 
     // Cache the complete subscriptions list for this account
     subscriptionsCache.set(accountId, {

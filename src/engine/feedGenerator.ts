@@ -1,5 +1,5 @@
 import { Video, WatchHistoryItem, Category } from '../types';
-import { RecommendationSections, UserInterestProfile } from './types';
+import { RecommendationSections, UserInterestProfile, VideoProvenance } from './types';
 import { filterAndDeduplicate } from './dedup';
 import { rankVideos } from './scorer';
 import {
@@ -54,15 +54,20 @@ export async function generateRecommendationFeed(
   ]);
 
   // 3. SECTION 1: For You (Personalized Top Affinity)
-  // Gather broad candidate pool: subscribed creator uploads + all top categories + general all
-  const forYouCandidates: Video[] = [...subscribedUploads];
+  // Candidate pool: verified subscribed uploads (filtered strictly by exact channel ID in profile.subscribedChannelIds)
+  // + user top category pools + general catalog
+  const verifiedSubscribedUploads = subscribedUploads.filter(
+    (v) => v.channelId && profile.subscribedChannelIds.has(v.channelId)
+  );
+
+  const forYouCandidates: Video[] = [...verifiedSubscribedUploads];
   for (const list of Object.values(categoryPools)) {
     forYouCandidates.push(...list);
   }
   forYouCandidates.push(...generalAllPool);
 
   // Score candidate pool based on multi-factor interest profile
-  // Subscribed creator uploads receive the +35 subscription affinity boost and score at the top
+  // Only exact subscribedChannelIds matches receive the +35 subscription boost
   const scoredForYou = rankVideos(forYouCandidates, profile);
 
   // Filter and deduplicate with creator diversity limit (max 2 per creator)
@@ -75,18 +80,19 @@ export async function generateRecommendationFeed(
   );
 
   // 4. SECTION 2: From Your Subscriptions
-  // Allocate remaining uploads from subscribed creators (deduplicated against For You)
+  // Allocate remaining uploads from strictly verified subscribed creators
   let fromSubscriptionsVideos: Video[] = [];
-  if (subscribedUploads.length > 0) {
-    const { videos } = filterAndDeduplicate(subscribedUploads, {
+  if (verifiedSubscribedUploads.length > 0) {
+    const { videos } = filterAndDeduplicate(verifiedSubscribedUploads, {
       maxPerChannel: 2,
       seenIds,
     });
     fromSubscriptionsVideos = videos.slice(0, 8);
   }
   
-  if (fromSubscriptionsVideos.length === 0) {
-    // If guest or all subscribed uploads featured in For You, provide an editorial "Creator Spotlight"
+  // NEVER fall back to mock or spotlight candidates for authenticated accounts in From Your Subscriptions.
+  // Only guest mode may display an editorial "Creator Spotlight".
+  if (fromSubscriptionsVideos.length === 0 && !isAuthenticated) {
     const spotlightCandidates = (categoryPools[primaryCategory] || generalAllPool || [])
       .filter((v) => !profile.notInterestedVideoIds.has(v.id))
       .filter((v) => !v.channelId || !profile.hiddenChannelIds.has(v.channelId));
@@ -141,20 +147,33 @@ export async function generateRecommendationFeed(
   }
 
   // Provenance Map to trace exact score and reasons for any recommended video
-  const provenanceMap: Record<string, { score: number; reasons: string[] }> = {};
+  const provenanceMap: Record<string, VideoProvenance> = {};
 
   for (const s of scoredForYou) {
     provenanceMap[s.video.id] = {
       score: s.score,
+      channelId: s.video.channelId,
+      isSubscribed: s.isSubscribed,
+      subscriptionBoost: s.subscriptionBoost,
+      channelAffinityBoost: s.channelAffinityBoost,
+      categoryAffinityBoost: s.categoryAffinityBoost,
       reasons: s.reasons.length > 0 ? s.reasons : ['Editorial baseline affinity'],
     };
   }
 
   for (const v of fromSubscriptionsVideos) {
     if (!provenanceMap[v.id]) {
+      const isSub = Boolean(v.channelId && profile.subscribedChannelIds.has(v.channelId));
       provenanceMap[v.id] = {
-        score: 95,
-        reasons: isAuthenticated
+        score: isSub ? 85 : 70,
+        channelId: v.channelId,
+        isSubscribed: isSub,
+        subscriptionBoost: isSub ? 35 : 0,
+        channelAffinityBoost: (v.channelId && profile.channelAffinity[v.channelId])
+          ? Math.round(profile.channelAffinity[v.channelId] * 6)
+          : 0,
+        categoryAffinityBoost: 0,
+        reasons: isSub
           ? ['From your subscribed channel', 'Recent creator dispatch']
           : ['Curated Creator Spotlight', 'Verified editorial auteur'],
       };
@@ -163,9 +182,17 @@ export async function generateRecommendationFeed(
 
   for (const v of discoverNewVideos) {
     if (!provenanceMap[v.id]) {
+      const isSub = Boolean(v.channelId && profile.subscribedChannelIds.has(v.channelId));
       provenanceMap[v.id] = {
         score: 75,
-        reasons: ['Discover Something New', 'Diverse perspective outside top categories', 'Single-creator diversity allocation'],
+        channelId: v.channelId,
+        isSubscribed: isSub,
+        subscriptionBoost: isSub ? 35 : 0,
+        channelAffinityBoost: (v.channelId && profile.channelAffinity[v.channelId])
+          ? Math.round(profile.channelAffinity[v.channelId] * 6)
+          : 0,
+        categoryAffinityBoost: 0,
+        reasons: ['Discover Something New', 'Diverse perspective outside top categories'],
       };
     }
   }
@@ -173,8 +200,16 @@ export async function generateRecommendationFeed(
   for (const shelf of exploreShelves) {
     for (const v of shelf.videos) {
       if (!provenanceMap[v.id]) {
+        const isSub = Boolean(v.channelId && profile.subscribedChannelIds.has(v.channelId));
         provenanceMap[v.id] = {
           score: 80,
+          channelId: v.channelId,
+          isSubscribed: isSub,
+          subscriptionBoost: isSub ? 35 : 0,
+          channelAffinityBoost: (v.channelId && profile.channelAffinity[v.channelId])
+            ? Math.round(profile.channelAffinity[v.channelId] * 6)
+            : 0,
+          categoryAffinityBoost: 0,
           reasons: [`Explore Topics: ${shelf.category}`, 'Thematic discipline shelf'],
         };
       }

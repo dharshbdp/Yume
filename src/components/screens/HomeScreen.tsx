@@ -627,6 +627,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                   </div>
                 </div>
               </div>
+
+              {/* Verified Subscription & Provenance Audit */}
+              {feed?.forYou && feed.forYou.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                    <span>Verified Recommendation Provenance Audit</span>
+                    <span className="text-[10px] text-[#A0A0A0]">
+                      {feed.forYou.length} candidates audited
+                    </span>
+                  </div>
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {feed.forYou.slice(0, 6).map((v) => {
+                      const prov = feed.provenance?.[v.id];
+                      const isSub = Boolean(prov?.isSubscribed);
+                      return (
+                        <div
+                          key={v.id}
+                          className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f] space-y-1.5 text-[11px]"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-[#F2F2F2] line-clamp-1">{v.title}</span>
+                            <span
+                              className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${
+                                isSub
+                                  ? 'bg-[#FF5F1F]/20 text-[#FF5F1F] border border-[#FF5F1F]/30'
+                                  : 'bg-[#333333] text-[#A0A0A0]'
+                              }`}
+                            >
+                              {isSub ? 'Subscribed (+35)' : 'Unsubscribed (+0)'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-[#A0A0A0] font-mono">
+                            <span>Creator: {v.channelTitle}</span>
+                            <span className="truncate max-w-[170px]" title={v.channelId || 'N/A'}>
+                              ID: {v.channelId || 'N/A'}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-[#A0A0A0]">
+                            Reasons: <span className="text-[#F2F2F2]">{prov?.reasons.join(' • ') || 'Editorial candidate'}</span>
+                            {prov?.score ? ` (${prov.score} pts)` : ''}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}

@@ -112,10 +112,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     setIsMenuOpen(false);
     triggerHaptic('light');
     const prov = getProvenance(video.id);
-    if (prov && prov.reasons.length > 0) {
-      onShowToast?.(`Why: ${prov.reasons.join(' • ')} (${prov.score} pts)`);
+    if (prov) {
+      const subBadge = prov.isSubscribed ? '[Subscribed +35]' : '[Unsubscribed +0]';
+      const reasonsText = prov.reasons.length > 0 ? prov.reasons.join(' • ') : 'Editorial baseline';
+      onShowToast?.(`Why: ${subBadge} ${reasonsText} (${prov.score} pts)`);
     } else {
-      onShowToast?.('Why: Curated based on editorial discipline affinity');
+      onShowToast?.('Why: [Unsubscribed +0] Curated based on editorial discipline affinity');
     }
   };
 

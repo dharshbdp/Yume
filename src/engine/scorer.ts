@@ -7,37 +7,68 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
 
   // 1. Strict Exclusions
   if (profile.notInterestedVideoIds.has(video.id)) {
-    return { video, score: -Infinity, reasons: ['Marked as not interested'] };
+    return {
+      video,
+      score: -Infinity,
+      isSubscribed: false,
+      subscriptionBoost: 0,
+      channelAffinityBoost: 0,
+      categoryAffinityBoost: 0,
+      reasons: ['Marked as not interested'],
+    };
   }
   if (video.channelId && profile.hiddenChannelIds.has(video.channelId)) {
-    return { video, score: -Infinity, reasons: ['Channel hidden by user'] };
+    return {
+      video,
+      score: -Infinity,
+      isSubscribed: false,
+      subscriptionBoost: 0,
+      channelAffinityBoost: 0,
+      categoryAffinityBoost: 0,
+      reasons: ['Channel hidden by user'],
+    };
   }
 
   let score = 50; // Neutral baseline
 
-  // 2. Subscribed Channel Boost
-  if (video.channelId && profile.subscribedChannelIds.has(video.channelId)) {
-    score += 35;
+  // 2. Strict Exact Subscription Match
+  // Exclusively verified against profile.subscribedChannelIds.
+  // Never inferred from channel names, titles, categories, history, or catalog membership.
+  const isSubscribed = Boolean(
+    video.channelId &&
+    profile.subscribedChannelIds &&
+    profile.subscribedChannelIds.has(video.channelId)
+  );
+
+  let subscriptionBoost = 0;
+  if (isSubscribed) {
+    subscriptionBoost = 35;
+    score += subscriptionBoost;
     reasons.push('From your subscriptions');
-  } else if (video.channelId && profile.channelAffinity[video.channelId]) {
-    const aff = profile.channelAffinity[video.channelId];
-    const affBoost = Math.min(30, Math.round(aff * 6));
-    score += affBoost;
-    reasons.push(`Frequent creator (${video.channelTitle})`);
   }
 
-  // 3. Category & Topic Alignment
+  // 3. Creator Affinity (from user viewing/saving interactions ONLY, NOT subscriptions)
+  let channelAffinityBoost = 0;
+  if (video.channelId && profile.channelAffinity[video.channelId]) {
+    const aff = profile.channelAffinity[video.channelId];
+    channelAffinityBoost = Math.min(30, Math.round(aff * 6));
+    score += channelAffinityBoost;
+    reasons.push(`Frequent creator (${video.channelTitle || 'Saved/Watched'})`);
+  }
+
+  // 4. Category & Topic Alignment (Topic affinity NEVER implies subscription)
+  let categoryAffinityBoost = 0;
   const detectedCategory = inferCategoryFromText(`${video.title} ${video.description || ''}`);
   if (detectedCategory && profile.categoryWeights[detectedCategory]) {
     const weight = profile.categoryWeights[detectedCategory];
     if (weight > 1.2) {
-      const catBoost = Math.min(30, Math.round((weight - 1.0) * 12));
-      score += catBoost;
+      categoryAffinityBoost = Math.min(30, Math.round((weight - 1.0) * 12));
+      score += categoryAffinityBoost;
       reasons.push(`High affinity for ${detectedCategory}`);
     }
   }
 
-  // 4. Boosted Keywords from "More like this" feedback
+  // 5. Boosted Keywords from "More like this" feedback
   if (profile.boostedKeywords.size > 0) {
     const lowerTitle = video.title.toLowerCase();
     for (const kw of profile.boostedKeywords) {
@@ -49,7 +80,7 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     }
   }
 
-  // 5. Recency Boost
+  // 6. Recency Boost
   if (video.publishedAt) {
     try {
       const pubTime = new Date(video.publishedAt).getTime();
@@ -68,13 +99,13 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     }
   }
 
-  // 6. Already Watched Penalty (downweight to encourage discovery of new gems)
+  // 7. Already Watched Penalty (downweight to encourage discovery of new gems)
   if (profile.watchedVideoIds.has(video.id)) {
     score -= 40;
     reasons.push('Previously watched');
   }
 
-  // 7. Small deterministic hash jitter for tie-breaking
+  // 8. Small deterministic hash jitter for tie-breaking
   let hash = 0;
   for (let i = 0; i < video.id.length; i++) {
     hash = (hash << 5) - hash + video.id.charCodeAt(i);
@@ -86,6 +117,10 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
   return {
     video,
     score: Math.round(score * 10) / 10,
+    isSubscribed,
+    subscriptionBoost,
+    channelAffinityBoost,
+    categoryAffinityBoost,
     reasons,
   };
 }

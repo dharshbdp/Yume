@@ -70,10 +70,9 @@ export function buildUserProfile(params: {
     totalSubscriptionsReceived: subscribedChannelIds.length,
   });
 
-  // 1. Analyze Subscriptions (+3.0 per channel)
-  for (const channelId of subscribedChannelIds) {
-    channelAffinity[channelId] = (channelAffinity[channelId] || 0) + 3.0;
-  }
+  // 1. Subscription Channel Set
+  // Subscriptions are strictly isolated in subscribedSet for exact channel ID matching.
+  // Channel affinity is reserved strictly for viewing/saving interactions, not subscription status.
 
   // 2. Analyze Saved / Bookmarked Videos (+2.0 per video)
   for (const video of savedVideos) {
