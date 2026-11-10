@@ -8,6 +8,8 @@ export const MiniPlayer: React.FC = () => {
     currentVideo,
     isPlaying,
     isPlayerOpen,
+    currentTime,
+    duration,
     expandPlayer,
     closePlayer,
     setIsPlaying,
@@ -40,13 +42,15 @@ export const MiniPlayer: React.FC = () => {
     closePlayer();
   };
 
+  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+
   return (
     <div
       onClick={() => {
         triggerHaptic('selection');
         expandPlayer();
       }}
-      className="fixed bottom-[calc(56px+max(env(safe-area-inset-bottom),8px))] md:bottom-6 left-2 right-2 md:left-auto md:right-8 md:w-[380px] z-40 bg-[#222222]/95 border border-[#333333] backdrop-blur-md rounded-2xl p-2 shadow-2xl flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all animate-slide-up group"
+      className="fixed bottom-[calc(56px+max(env(safe-area-inset-bottom),8px))] md:bottom-6 left-2 right-2 md:left-auto md:right-8 md:w-[380px] z-40 bg-[#222222]/95 border border-[#333333] backdrop-blur-md rounded-2xl p-2 shadow-2xl flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all animate-slide-up group overflow-hidden"
     >
       {/* Thumbnail with active playing badge */}
       <div className="relative w-14 aspect-video rounded-lg overflow-hidden bg-black shrink-0">
@@ -92,6 +96,16 @@ export const MiniPlayer: React.FC = () => {
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Synchronized Playback Progress Bar */}
+      {duration > 0 && (
+        <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#333333]">
+          <div
+            className="h-full bg-[#FF5F1F] transition-all duration-300"
+            style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 };

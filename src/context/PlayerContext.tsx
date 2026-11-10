@@ -5,13 +5,18 @@ import { useStorage } from './StorageContext';
 interface PlayerContextType {
   currentVideo: Video | null;
   isPlaying: boolean;
-  isPlayerOpen: boolean; // Full view / sheet
-  playVideo: (video: Video) => void;
+  isPlayerOpen: boolean;
+  currentTime: number;
+  duration: number;
+  playVideo: (video: Video, resumeAtSeconds?: number) => void;
   minimizePlayer: () => void;
   expandPlayer: () => void;
   closePlayer: () => void;
   setIsPlaying: (playing: boolean) => void;
+  setCurrentTime: (time: number) => void;
+  setDuration: (duration: number) => void;
   playerRef: React.MutableRefObject<any>;
+  resumePosition: number;
 }
 
 const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
@@ -20,11 +25,20 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [currentVideo, setCurrentVideo] = useState<Video | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPlayerOpen, setIsPlayerOpen] = useState<boolean>(false);
+  const [currentTime, setCurrentTime] = useState<number>(0);
+  const [duration, setDuration] = useState<number>(0);
+  const [resumePosition, setResumePosition] = useState<number>(0);
   const playerRef = useRef<any>(null);
 
-  const { addToHistory } = useStorage();
+  const { addToHistory, getPlaybackPosition, savePlaybackPosition } = useStorage();
 
-  const playVideo = (video: Video) => {
+  const playVideo = (video: Video, resumeAtSeconds?: number) => {
+    // If specific resume time provided, use it, otherwise check storage
+    const targetSeconds = typeof resumeAtSeconds === 'number' 
+      ? resumeAtSeconds 
+      : getPlaybackPosition(video.id);
+
+    setResumePosition(targetSeconds);
     setCurrentVideo(video);
     setIsPlayerOpen(true);
     setIsPlaying(true);
@@ -42,9 +56,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const closePlayer = () => {
+    // Save last known position before closing
+    if (currentVideo && currentTime > 0) {
+      savePlaybackPosition(currentVideo.id, currentTime);
+    }
     setIsPlayerOpen(false);
     setIsPlaying(false);
     setCurrentVideo(null);
+    setCurrentTime(0);
+    setDuration(0);
+    setResumePosition(0);
   };
 
   // Sync MediaSession for Android/Brave lock screen controls
@@ -99,12 +120,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentVideo,
         isPlaying,
         isPlayerOpen,
+        currentTime,
+        duration,
         playVideo,
         minimizePlayer,
         expandPlayer,
         closePlayer,
         setIsPlaying,
+        setCurrentTime,
+        setDuration,
         playerRef,
+        resumePosition,
       }}
     >
       {children}
@@ -119,4 +145,3 @@ export const usePlayer = (): PlayerContextType => {
   }
   return context;
 };
-

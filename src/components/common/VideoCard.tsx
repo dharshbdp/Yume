@@ -1,13 +1,13 @@
 import React from 'react';
 import { Bookmark, Play, Check, Trash2 } from 'lucide-react';
-import { Video } from '../../types';
+import { Video, WatchHistoryItem } from '../../types';
 import { formatPublishedDate } from '../../api/youtube';
 import { useStorage } from '../../context/StorageContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { triggerHaptic } from '../../utils/haptics';
 
 interface VideoCardProps {
-  video: Video;
+  video: Video | WatchHistoryItem;
   variant?: 'large' | 'compact';
   onShowToast?: (message: string) => void;
   onRemove?: () => void;
@@ -25,10 +25,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   const { isSaved, toggleSaveVideo } = useStorage();
 
   const saved = isSaved(video.id);
+  const historyItem = video as WatchHistoryItem;
+  const hasProgress = typeof historyItem.progress === 'number' && historyItem.progress > 5;
 
   const handleCardClick = () => {
     triggerHaptic('light');
-    playVideo(video);
+    playVideo(video, historyItem.progress);
   };
 
   const handleBookmarkClick = (e: React.MouseEvent) => {
@@ -66,6 +68,16 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             <span className="absolute bottom-1 right-1 bg-black/80 backdrop-blur-sm text-[10px] text-[#F2F2F2] font-medium px-1 py-0.5 rounded">
               {video.duration}
             </span>
+          )}
+          {hasProgress && (
+            <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/60">
+              <div
+                className="h-full bg-[#FF5F1F]"
+                style={{
+                  width: `${Math.min(100, Math.max(15, Math.floor((historyItem.progress! / 300) * 100)))}%`,
+                }}
+              />
+            </div>
           )}
         </div>
 
@@ -124,6 +136,18 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           <span className="absolute bottom-2.5 right-2.5 bg-black/80 backdrop-blur-sm text-[11px] font-semibold text-[#F2F2F2] px-1.5 py-0.5 rounded-md tracking-wider">
             {video.duration}
           </span>
+        )}
+
+        {/* Resume progress bar */}
+        {hasProgress && (
+          <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-black/60 z-10">
+            <div
+              className="h-full bg-[#FF5F1F]"
+              style={{
+                width: `${Math.min(100, Math.max(15, Math.floor((historyItem.progress! / 300) * 100)))}%`,
+              }}
+            />
+          </div>
         )}
 
         {/* Action Top Right (Bookmark or Remove) */}

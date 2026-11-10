@@ -10,10 +10,13 @@ interface StorageContextType {
   clearHistory: () => void;
   toggleSaveVideo: (video: Video) => boolean; // Returns true if now saved, false if unsaved
   isSaved: (videoId: string) => boolean;
+  savePlaybackPosition: (videoId: string, seconds: number) => void;
+  getPlaybackPosition: (videoId: string) => number;
 }
 
 const HISTORY_KEY = 'yume_watch_history';
 const SAVED_KEY = 'yume_saved_videos';
+const POSITIONS_KEY = 'yume_playback_positions';
 
 const StorageContext = createContext<StorageContextType | undefined>(undefined);
 
@@ -36,6 +39,15 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   });
 
+  const [positions, setPositions] = useState<Record<string, number>>(() => {
+    try {
+      const stored = localStorage.getItem(POSITIONS_KEY);
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
+
   // Sync history to LocalStorage
   useEffect(() => {
     try {
@@ -54,12 +66,23 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, [savedVideos]);
 
+  // Sync positions to LocalStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(POSITIONS_KEY, JSON.stringify(positions));
+    } catch (e) {
+      console.error('Failed to save playback positions', e);
+    }
+  }, [positions]);
+
   const addToHistory = (video: Video) => {
     setHistory((prev) => {
       const filtered = prev.filter((item) => item.id !== video.id);
+      const savedSec = positions[video.id] || 0;
       const newItem: WatchHistoryItem = {
         ...video,
         watchedAt: Date.now(),
+        progress: savedSec,
       };
       return [newItem, ...filtered].slice(0, 100);
     });
@@ -101,6 +124,24 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return savedVideos.some((v) => v.id === videoId);
   };
 
+  const savePlaybackPosition = (videoId: string, seconds: number) => {
+    if (!videoId || seconds < 0) return;
+    const rounded = Math.floor(seconds);
+    setPositions((prev) => ({
+      ...prev,
+      [videoId]: rounded,
+    }));
+
+    // Update in history list as well
+    setHistory((prev) =>
+      prev.map((item) => (item.id === videoId ? { ...item, progress: rounded } : item))
+    );
+  };
+
+  const getPlaybackPosition = (videoId: string): number => {
+    return positions[videoId] || 0;
+  };
+
   return (
     <StorageContext.Provider
       value={{
@@ -112,6 +153,8 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
         clearHistory,
         toggleSaveVideo,
         isSaved,
+        savePlaybackPosition,
+        getPlaybackPosition,
       }}
     >
       {children}

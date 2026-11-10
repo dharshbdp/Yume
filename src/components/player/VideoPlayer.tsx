@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, ExternalLink } from 'lucide-react';
 import { usePlayer } from '../../context/PlayerContext';
+import { useStorage } from '../../context/StorageContext';
 
 interface VideoPlayerProps {
   videoId: string;
@@ -16,29 +18,73 @@ declare global {
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const playerInstanceRef = useRef<any>(null);
-  const { setIsPlaying, playerRef } = usePlayer();
+  const { 
+    setIsPlaying, 
+    playerRef, 
+    resumePosition, 
+    setCurrentTime, 
+    setDuration 
+  } = usePlayer();
+  const { savePlaybackPosition } = useStorage();
+
   const [isReady, setIsReady] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+    let timeInterval: any = null;
 
-    const initPlayer = () => {
-      if (!containerRef.current || !window.YT || !window.YT.Player) return;
+    setPlaybackError(null);
+    setIsReady(false);
 
-      // Clean up previous instance
-      if (playerInstanceRef.current) {
+    const startTimeTracker = (player: any) => {
+      if (timeInterval) clearInterval(timeInterval);
+      timeInterval = setInterval(() => {
+        if (!isMounted || !player) return;
         try {
-          playerInstanceRef.current.destroy();
+          if (typeof player.getCurrentTime === 'function') {
+            const current = player.getCurrentTime();
+            const dur = player.getDuration ? player.getDuration() : 0;
+            if (typeof current === 'number') {
+              setCurrentTime(current);
+              if (dur > 0) setDuration(dur);
+              // Save periodically every ~2 seconds
+              if (current > 3) {
+                savePlaybackPosition(videoId, current);
+              }
+            }
+          }
+        } catch {
+          // ignore tracker errors
+        }
+      }, 1000);
+    };
+
+    const initOrLoadPlayer = () => {
+      if (!containerRef.current) return;
+
+      // If player instance already exists and is active, load video directly
+      if (
+        playerInstanceRef.current && 
+        typeof playerInstanceRef.current.loadVideoById === 'function'
+      ) {
+        try {
+          playerInstanceRef.current.loadVideoById({
+            videoId,
+            startSeconds: resumePosition > 5 ? resumePosition : 0,
+          });
+          setIsReady(true);
+          return;
         } catch (e) {
-          console.warn('Error destroying player', e);
+          console.warn('Could not reuse player, re-initializing', e);
         }
       }
 
+      // Re-create player
+      if (!window.YT || !window.YT.Player) return;
+
       const playerDivId = `yume-yt-player-${videoId}`;
-      // Replace container contents with new target div
-      if (containerRef.current) {
-        containerRef.current.innerHTML = `<div id="${playerDivId}" class="w-full h-full"></div>`;
-      }
+      containerRef.current.innerHTML = `<div id="${playerDivId}" class="w-full h-full"></div>`;
 
       playerInstanceRef.current = new window.YT.Player(playerDivId, {
         videoId,
@@ -46,6 +92,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
         height: '100%',
         playerVars: {
           autoplay: 1,
+          start: resumePosition > 5 ? Math.floor(resumePosition) : 0,
           modestbranding: 1,
           rel: 0,
           playsinline: 1,
@@ -61,7 +108,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
             setIsReady(true);
             playerRef.current = event.target;
             try {
+              if (resumePosition > 5 && typeof event.target.seekTo === 'function') {
+                event.target.seekTo(resumePosition, true);
+              }
               event.target.playVideo();
+              startTimeTracker(event.target);
             } catch (e) {
               console.warn('Autoplay error', e);
             }
@@ -71,21 +122,35 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
             // 1: Playing, 2: Paused, 0: Ended
             if (event.data === 1) {
               setIsPlaying(true);
+              startTimeTracker(event.target);
             } else if (event.data === 2) {
               setIsPlaying(false);
+              if (typeof event.target.getCurrentTime === 'function') {
+                const current = event.target.getCurrentTime();
+                savePlaybackPosition(videoId, current);
+              }
             } else if (event.data === 0) {
               setIsPlaying(false);
+              // Video ended, reset position to start
+              savePlaybackPosition(videoId, 0);
               if (onEnded) onEnded();
             }
           },
           onError: (event: any) => {
+            if (!isMounted) return;
             console.warn('YouTube Player error code:', event.data);
+            if (event.data === 101 || event.data === 150) {
+              setPlaybackError('The owner of this video restricts playback on third-party sites.');
+            } else if (event.data === 100) {
+              setPlaybackError('This video is unavailable or has been removed.');
+            } else {
+              setPlaybackError('Playback error occurred on this stream.');
+            }
           },
         },
       });
     };
 
-    // Load YouTube IFrame API script if not present
     if (!window.YT) {
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
@@ -94,30 +159,43 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
       firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
 
       window.onYouTubeIframeAPIReady = () => {
-        initPlayer();
+        initOrLoadPlayer();
       };
     } else {
-      initPlayer();
+      initOrLoadPlayer();
     }
 
     return () => {
       isMounted = false;
-      if (playerInstanceRef.current) {
-        try {
-          playerInstanceRef.current.destroy();
-        } catch (e) {
-          // ignore
-        }
-      }
+      if (timeInterval) clearInterval(timeInterval);
     };
-  }, [videoId]);
+  }, [videoId, resumePosition]);
 
   return (
     <div className="relative w-full aspect-video bg-black overflow-hidden shadow-2xl">
       <div ref={containerRef} className="w-full h-full" />
-      {!isReady && (
+      
+      {!isReady && !playbackError && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#191919] animate-pulse">
           <div className="w-10 h-10 border-2 border-[#FF5F1F] border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+
+      {playbackError && (
+        <div className="absolute inset-0 bg-[#191919]/95 flex flex-col items-center justify-center p-6 text-center z-10">
+          <AlertCircle className="w-8 h-8 text-[#FF5F1F] mb-2" />
+          <p className="text-xs text-[#F2F2F2] font-medium max-w-xs mb-3">
+            {playbackError}
+          </p>
+          <a
+            href={`https://www.youtube.com/watch?v=${videoId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#222222] border border-[#333333] hover:border-[#FF5F1F] text-xs font-semibold text-[#F2F2F2] rounded-xl transition-all"
+          >
+            <span>Watch on YouTube</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#FF5F1F]" />
+          </a>
         </div>
       )}
     </div>

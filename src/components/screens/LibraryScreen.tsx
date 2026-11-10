@@ -153,7 +153,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                           key={`recent-${video.id}`}
                           onClick={() => {
                             triggerHaptic('light');
-                            playVideo(video);
+                            playVideo(video, video.progress);
                           }}
                           className="w-56 shrink-0 group cursor-pointer"
                         >
@@ -172,6 +172,16 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                               <span className="absolute bottom-1.5 right-1.5 bg-black/80 backdrop-blur-sm text-[10px] text-[#F2F2F2] font-semibold px-1 py-0.5 rounded">
                                 {video.duration}
                               </span>
+                            )}
+                            {video.progress && video.progress > 5 && (
+                              <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/60 z-10">
+                                <div
+                                  className="h-full bg-[#FF5F1F]"
+                                  style={{
+                                    width: `${Math.min(100, Math.max(15, Math.floor((video.progress / 300) * 100)))}%`,
+                                  }}
+                                />
+                              </div>
                             )}
                           </div>
                           <h4 className="text-xs font-medium text-[#F2F2F2] line-clamp-1 mt-2 group-hover:text-[#FF5F1F] transition-colors">
