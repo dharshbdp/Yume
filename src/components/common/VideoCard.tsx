@@ -143,6 +143,19 @@ export const VideoCard: React.FC<VideoCardProps> = ({
               {video.duration}
             </span>
           )}
+          {(video.contentKind === 'short' || video.contentKind === 'live' || video.contentKind === 'upcoming' || video.contentKind === 'channel' || video.contentKind === 'playlist') && (
+            <span className={`absolute top-1 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded tracking-wider uppercase pointer-events-none ${
+              video.contentKind === 'live' ? 'bg-red-600 text-white animate-pulse' :
+              video.contentKind === 'short' ? 'bg-[#FF5F1F] text-white' :
+              video.contentKind === 'upcoming' ? 'bg-amber-600 text-white' :
+              'bg-[#333333] text-[#F2F2F2]'
+            }`}>
+              {video.contentKind === 'live' ? 'LIVE' :
+               video.contentKind === 'short' ? 'SHORT' :
+               video.contentKind === 'upcoming' ? 'UPCOMING' :
+               video.contentKind === 'channel' ? 'CHANNEL' : 'PLAYLIST'}
+            </span>
+          )}
           {hasProgress && (
             <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/60">
               <div
@@ -266,6 +279,22 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         {video.duration && (
           <span className="absolute bottom-2.5 right-2.5 bg-black/80 backdrop-blur-sm text-[11px] font-semibold text-[#F2F2F2] px-1.5 py-0.5 rounded-md tracking-wider pointer-events-none">
             {video.duration}
+          </span>
+        )}
+
+        {/* Content kind badge */}
+        {(video.contentKind === 'short' || video.contentKind === 'live' || video.contentKind === 'upcoming' || video.contentKind === 'channel' || video.contentKind === 'playlist') && (
+          <span className={`absolute bottom-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md tracking-wider uppercase pointer-events-none flex items-center gap-1 ${
+            video.contentKind === 'live' ? 'bg-red-600/90 text-white' :
+            video.contentKind === 'short' ? 'bg-[#FF5F1F]/90 text-white' :
+            video.contentKind === 'upcoming' ? 'bg-amber-600/90 text-white' :
+            'bg-[#222222]/90 border border-[#333333] text-[#F2F2F2]'
+          }`}>
+            {video.contentKind === 'live' && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+            {video.contentKind === 'live' ? 'LIVE' :
+             video.contentKind === 'short' ? 'SHORT' :
+             video.contentKind === 'upcoming' ? 'UPCOMING' :
+             video.contentKind === 'channel' ? 'CHANNEL' : 'PLAYLIST'}
           </span>
         )}
 

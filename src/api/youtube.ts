@@ -1,4 +1,4 @@
-import { Video, Category, SearchSortFilter } from '../types';
+import { Video, Category, SearchSortFilter, ContentKind, SearchFilters, SearchTypeFilter, SearchDurationFilter } from '../types';
 import { MOCK_VIDEOS, CATEGORY_MAP, CATEGORY_QUERIES } from './mockData';
 import { getApiKey } from './apiKeyManager';
 
@@ -20,18 +20,55 @@ export function extractYouTubeId(input: string): string | null {
   return null;
 }
 
+// Parse ISO 8601 duration string into seconds (e.g. PT1H2M10S -> 3730, PT58S -> 58)
+export function parseIsoDuration(isoDuration?: string): number {
+  if (!isoDuration) return 0;
+  const match = isoDuration.match(/P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!match) return 0;
+
+  const days = match[1] ? parseInt(match[1], 10) : 0;
+  const hours = match[2] ? parseInt(match[2], 10) : 0;
+  const minutes = match[3] ? parseInt(match[3], 10) : 0;
+  const seconds = match[4] ? parseInt(match[4], 10) : 0;
+
+  return days * 86400 + hours * 3600 + minutes * 60 + seconds;
+}
+
+// Classify content kind based on duration, broadcast state and YouTube kind
+export function classifyContentKind(options: {
+  durationSeconds?: number;
+  liveBroadcastContent?: 'live' | 'upcoming' | 'none' | string;
+  kind?: string;
+}): ContentKind {
+  const { durationSeconds, liveBroadcastContent, kind } = options;
+  if (liveBroadcastContent === 'live') return 'live';
+  if (liveBroadcastContent === 'upcoming') return 'upcoming';
+  if (kind === 'youtube#channel') return 'channel';
+  if (kind === 'youtube#playlist') return 'playlist';
+
+  if (typeof durationSeconds === 'number' && durationSeconds > 0) {
+    if (durationSeconds <= 60) return 'short';
+    return 'long_form';
+  }
+
+  return 'unknown';
+}
+
 // Format ISO 8601 duration (e.g., PT1H2M10S -> 1:02:10 or PT14M22S -> 14:22)
 export function formatDuration(isoDuration?: string): string {
   if (!isoDuration) return '';
-  const match = isoDuration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  const match = isoDuration.match(/P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
   if (!match) return '';
 
-  const hours = match[1] ? parseInt(match[1], 10) : 0;
-  const minutes = match[2] ? parseInt(match[2], 10) : 0;
-  const seconds = match[3] ? parseInt(match[3], 10) : 0;
+  const days = match[1] ? parseInt(match[1], 10) : 0;
+  const hours = match[2] ? parseInt(match[2], 10) : 0;
+  const minutes = match[3] ? parseInt(match[3], 10) : 0;
+  const seconds = match[4] ? parseInt(match[4], 10) : 0;
 
-  if (hours > 0) {
-    return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  const totalHours = days * 24 + hours;
+
+  if (totalHours > 0) {
+    return `${totalHours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   }
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
@@ -97,34 +134,61 @@ export async function fetchOEmbedMetadata(videoId: string): Promise<Partial<Vide
   }
 }
 
-// Helper to batch fetch video duration and view counts via official Data API
+// Helper to batch fetch video duration, live state, and view counts via official Data API
 async function enrichVideoDetails(videos: Video[], apiKey: string): Promise<Video[]> {
   if (videos.length === 0 || !apiKey) return videos;
 
+  // Filter to only genuine video items (exclude channels and playlists)
+  const candidateVideos = videos.filter((v) => v.contentKind !== 'channel' && v.contentKind !== 'playlist');
+  if (candidateVideos.length === 0) return videos;
+
   try {
-    const videoIds = videos.map((v) => v.id).join(',');
-    const url = `${BASE_URL}/videos?part=contentDetails,statistics&id=${videoIds}&key=${apiKey}`;
+    const videoIds = candidateVideos.map((v) => v.id).join(',');
+    const url = `${BASE_URL}/videos?part=contentDetails,statistics,snippet&id=${videoIds}&key=${apiKey}`;
     const res = await fetch(url);
     if (!res.ok) return videos;
 
     const data = await res.json();
-    const detailsMap = new Map<string, { duration: string; views: string; likes: string }>();
+    const detailsMap = new Map<string, {
+      duration: string;
+      durationSeconds: number;
+      views: string;
+      likes: string;
+      liveBroadcastContent?: 'live' | 'upcoming' | 'none';
+      contentKind: ContentKind;
+    }>();
 
     for (const item of data.items || []) {
+      const rawIso = item.contentDetails?.duration;
+      const durationSeconds = parseIsoDuration(rawIso);
+      const liveBroadcast = item.snippet?.liveBroadcastContent as 'live' | 'upcoming' | 'none' | undefined;
+      const contentKind = classifyContentKind({
+        durationSeconds,
+        liveBroadcastContent: liveBroadcast,
+        kind: 'youtube#video',
+      });
+
       detailsMap.set(item.id, {
-        duration: formatDuration(item.contentDetails?.duration),
+        duration: formatDuration(rawIso),
+        durationSeconds,
         views: formatViews(item.statistics?.viewCount),
         likes: formatViews(item.statistics?.likeCount),
+        liveBroadcastContent: liveBroadcast,
+        contentKind,
       });
     }
 
     return videos.map((v) => {
       const detail = detailsMap.get(v.id);
+      if (!detail) return v;
       return {
         ...v,
-        duration: detail?.duration || v.duration || '',
-        viewCount: detail?.views || v.viewCount || '',
-        likeCount: detail?.likes || v.likeCount || '',
+        duration: detail.duration || v.duration || '',
+        durationSeconds: detail.durationSeconds,
+        viewCount: detail.views || v.viewCount || '',
+        likeCount: detail.likes || v.likeCount || '',
+        liveBroadcastContent: detail.liveBroadcastContent ?? v.liveBroadcastContent,
+        contentKind: detail.contentKind ?? v.contentKind ?? 'long_form',
       };
     });
   } catch (err) {
@@ -209,14 +273,18 @@ export async function fetchVideosByCategory(
   }
 }
 
-// 2. Search videos
+// 2. Search videos with rich filtering (Sort, Type, Duration)
 export async function searchVideos(
   query: string,
-  sortBy: SearchSortFilter = 'relevance',
+  filters: SearchSortFilter | SearchFilters = 'relevance',
   pageToken?: string
 ): Promise<FetchResult> {
   const apiKey = getApiKey();
   const trimmed = query.trim();
+
+  const sortBy: SearchSortFilter = typeof filters === 'string' ? filters : (filters.sortBy || 'relevance');
+  const typeFilter: SearchTypeFilter = typeof filters === 'object' && filters.type ? filters.type : 'all';
+  const durationFilter: SearchDurationFilter = typeof filters === 'object' && filters.duration ? filters.duration : 'any';
 
   // Check if query is a direct YouTube video ID or full URL
   const directId = extractYouTubeId(trimmed);
@@ -238,6 +306,7 @@ export async function searchVideos(
         channelTitle: oembed.channelTitle || 'YouTube Creator',
         publishedAt: new Date().toISOString(),
         viewCount: 'Verified Video',
+        contentKind: 'long_form',
       };
       return { videos: [directVideo], isMock: true };
     }
@@ -276,12 +345,32 @@ export async function searchVideos(
       part: 'snippet',
       maxResults: '16',
       q: trimmed,
-      type: 'video',
-      videoEmbeddable: 'true',
       order: sortBy === 'date' ? 'date' : sortBy === 'viewCount' ? 'viewCount' : 'relevance',
       key: apiKey,
       ...(pageToken ? { pageToken } : {}),
     });
+
+    // Configure content type and duration constraints
+    if (typeFilter === 'video') {
+      params.set('type', 'video');
+      params.set('videoEmbeddable', 'true');
+      // videoDuration is only supported by YouTube API when type === 'video'
+      if (durationFilter && durationFilter !== 'any') {
+        params.set('videoDuration', durationFilter);
+      }
+    } else if (typeFilter === 'channel') {
+      params.set('type', 'channel');
+    } else if (typeFilter === 'playlist') {
+      params.set('type', 'playlist');
+    } else {
+      // 'all'
+      params.set('type', 'video,channel,playlist');
+      if (durationFilter && durationFilter !== 'any') {
+        // If duration specified with 'all', restrict to video so YouTube API does not return a 400 Bad Request
+        params.set('type', 'video');
+        params.set('videoDuration', durationFilter);
+      }
+    }
 
     const res = await fetch(`${BASE_URL}/search?${params.toString()}`);
     if (!res.ok) {
@@ -299,19 +388,31 @@ export async function searchVideos(
     }
 
     const data = await res.json();
-    const rawVideos: Video[] = (data.items || []).map((item: any) => ({
-      id: item.id.videoId,
-      title: item.snippet.title,
-      description: item.snippet.description,
-      thumbnailUrl:
-        item.snippet.thumbnails.maxres?.url ||
-        item.snippet.thumbnails.high?.url ||
-        item.snippet.thumbnails.medium?.url ||
-        `https://i.ytimg.com/vi/${item.id.videoId}/hqdefault.jpg`,
-      channelId: item.snippet.channelId,
-      channelTitle: item.snippet.channelTitle,
-      publishedAt: item.snippet.publishedAt,
-    }));
+    const rawVideos: Video[] = (data.items || []).map((item: any) => {
+      const kind = item.id?.kind;
+      const id = item.id?.videoId || item.id?.channelId || item.id?.playlistId || item.id;
+      const contentKind: ContentKind =
+        kind === 'youtube#channel' ? 'channel' :
+        kind === 'youtube#playlist' ? 'playlist' :
+        'unknown';
+
+      return {
+        id,
+        title: item.snippet?.title || '',
+        description: item.snippet?.description || '',
+        thumbnailUrl:
+          item.snippet?.thumbnails?.maxres?.url ||
+          item.snippet?.thumbnails?.high?.url ||
+          item.snippet?.thumbnails?.medium?.url ||
+          item.snippet?.thumbnails?.default?.url ||
+          `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+        channelId: item.snippet?.channelId || id,
+        channelTitle: item.snippet?.channelTitle || item.snippet?.title || '',
+        publishedAt: item.snippet?.publishedAt || '',
+        contentKind,
+        liveBroadcastContent: item.snippet?.liveBroadcastContent as 'live' | 'upcoming' | 'none' | undefined,
+      };
+    });
 
     const enriched = await enrichVideoDetails(rawVideos, apiKey);
     return {

@@ -5,7 +5,7 @@ import { SkeletonCard } from '../common/SkeletonCard';
 import { EmptyState } from '../common/EmptyState';
 import { searchVideos } from '../../api/youtube';
 import { SEARCH_SUGGESTIONS } from '../../api/mockData';
-import { Video, SearchSortFilter } from '../../types';
+import { Video, SearchSortFilter, SearchTypeFilter, SearchDurationFilter, SearchFilters } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 import { usePlayer } from '../../context/PlayerContext';
 import { useAuth } from '../../context/AuthContext';
@@ -45,6 +45,11 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
   const [activeQuery, setActiveQuery] = useState('');
   const [sortBy, setSortBy] = useState<SearchSortFilter>('relevance');
   const [pendingSortBy, setPendingSortBy] = useState<SearchSortFilter>('relevance');
+  const [typeFilter, setTypeFilter] = useState<SearchTypeFilter>('all');
+  const [pendingTypeFilter, setPendingTypeFilter] = useState<SearchTypeFilter>('all');
+  const [durationFilter, setDurationFilter] = useState<SearchDurationFilter>('any');
+  const [pendingDurationFilter, setPendingDurationFilter] = useState<SearchDurationFilter>('any');
+
   const [results, setResults] = useState<Video[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
@@ -99,7 +104,11 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     });
   };
 
-  const executeSearch = async (searchTerm: string, sort: SearchSortFilter = sortBy, pageToken?: string) => {
+  const executeSearch = async (
+    searchTerm: string,
+    filters: SearchSortFilter | SearchFilters = { sortBy, type: typeFilter, duration: durationFilter },
+    pageToken?: string
+  ) => {
     if (!searchTerm.trim()) return;
 
     if (pageToken) {
@@ -111,7 +120,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     }
 
     try {
-      const res = await searchVideos(searchTerm.trim(), sort, pageToken);
+      const res = await searchVideos(searchTerm.trim(), filters, pageToken);
       if (pageToken) {
         setResults((prev) => [...prev, ...res.videos]);
       } else {
@@ -135,18 +144,28 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     }
   };
 
+  const hasActiveFilters = sortBy !== 'relevance' || typeFilter !== 'all' || durationFilter !== 'any';
+
   const handleOpenFilters = () => {
     triggerHaptic('selection');
     setPendingSortBy(sortBy);
+    setPendingTypeFilter(typeFilter);
+    setPendingDurationFilter(durationFilter);
     setIsBottomSheetOpen(true);
   };
 
   const handleApplyFilters = () => {
     triggerHaptic('light');
     setSortBy(pendingSortBy);
+    setTypeFilter(pendingTypeFilter);
+    setDurationFilter(pendingDurationFilter);
     setIsBottomSheetOpen(false);
     if (activeQuery) {
-      executeSearch(activeQuery, pendingSortBy);
+      executeSearch(activeQuery, {
+        sortBy: pendingSortBy,
+        type: pendingTypeFilter,
+        duration: pendingDurationFilter,
+      });
     }
   };
 
@@ -200,16 +219,19 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
             <button
               type="button"
               onClick={handleOpenFilters}
-              className={`p-2.5 rounded-2xl border transition-all active:scale-95 min-w-[42px] min-h-[42px] flex items-center justify-center ${
-                sortBy !== 'relevance'
+              className={`p-2.5 rounded-2xl border transition-all active:scale-95 min-w-[42px] min-h-[42px] flex items-center justify-center relative ${
+                hasActiveFilters
                   ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
                   : 'bg-[#222222] border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#444444]'
               }`}
-            aria-label="Search filters"
-            title="Search filters"
-          >
-            <SlidersHorizontal className="w-4 h-4" />
-          </button>
+              aria-label="Search filters"
+              title="Search filters"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              {hasActiveFilters && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-white rounded-full ring-2 ring-[#191919]" />
+              )}
+            </button>
         </form>
       </div>
 
@@ -335,7 +357,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                 {nextPageToken && (
                   <div className="pt-8 flex justify-center">
                     <button
-                      onClick={() => executeSearch(activeQuery, sortBy, nextPageToken)}
+                      onClick={() => executeSearch(activeQuery, { sortBy, type: typeFilter, duration: durationFilter }, nextPageToken)}
                       disabled={isLoadingMore}
                       className="px-6 py-2.5 rounded-full text-xs font-semibold bg-[#222222] hover:bg-[#292929] text-[#F2F2F2] border border-[#333333] hover:border-[#FF5F1F]/50 transition-all active:scale-95 disabled:opacity-50 min-h-[44px]"
                     >
@@ -377,45 +399,133 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
               </button>
             </div>
 
-            {/* Sort Options */}
-            <div className="py-4 space-y-2">
-              <p className="text-xs font-medium text-[#A0A0A0] mb-2 uppercase tracking-wider">
-                Sort By
-              </p>
-
-              {(
-                [
-                  { id: 'relevance', title: 'Relevance', desc: 'Best matching search results' },
-                  { id: 'date', title: 'Upload Date', desc: 'Recently published editorial videos' },
-                  { id: 'viewCount', title: 'View Count', desc: 'Most viewed content' },
-                ] as const
-              ).map((option) => {
-                const isSelected = pendingSortBy === option.id;
-                return (
-                  <div
-                    key={option.id}
-                    onClick={() => {
-                      triggerHaptic('selection');
-                      setPendingSortBy(option.id);
-                    }}
-                    className={`flex items-center justify-between p-3.5 rounded-xl cursor-pointer border transition-all min-h-[48px] ${
-                      isSelected
-                        ? 'bg-[#292929] border-[#FF5F1F] text-[#F2F2F2]'
-                        : 'bg-[#191919] border-[#2e2e2e] text-[#A0A0A0] hover:border-[#383838]'
-                    }`}
-                  >
-                    <div>
-                      <p className="text-xs font-semibold">{option.title}</p>
-                      <p className="text-[11px] text-[#A0A0A0] mt-0.5">{option.desc}</p>
-                    </div>
-                    {isSelected && (
-                      <div className="w-5 h-5 rounded-full bg-[#FF5F1F] flex items-center justify-center text-white shrink-0">
-                        <Check className="w-3 h-3 stroke-[3]" />
+            {/* Sheet Scrollable Body */}
+            <div className="py-3 max-h-[70vh] overflow-y-auto space-y-5 pr-1">
+              
+              {/* 1. Content Type Filter */}
+              <div>
+                <p className="text-xs font-medium text-[#A0A0A0] mb-2 uppercase tracking-wider">
+                  Content Type
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'all', title: 'All Formats' },
+                      { id: 'video', title: 'Videos Only' },
+                      { id: 'channel', title: 'Channels' },
+                      { id: 'playlist', title: 'Playlists' },
+                    ] as const
+                  ).map((option) => {
+                    const isSelected = pendingTypeFilter === option.id;
+                    return (
+                      <div
+                        key={option.id}
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setPendingTypeFilter(option.id);
+                        }}
+                        className={`flex items-center justify-between p-3 rounded-xl cursor-pointer border transition-all min-h-[44px] ${
+                          isSelected
+                            ? 'bg-[#292929] border-[#FF5F1F] text-[#F2F2F2]'
+                            : 'bg-[#191919] border-[#2e2e2e] text-[#A0A0A0] hover:border-[#383838]'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">{option.title}</span>
+                        {isSelected && (
+                          <div className="w-4 h-4 rounded-full bg-[#FF5F1F] flex items-center justify-center text-white shrink-0">
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </div>
+                        )}
                       </div>
-                    )}
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Duration Filter */}
+              {(pendingTypeFilter === 'all' || pendingTypeFilter === 'video') && (
+                <div>
+                  <p className="text-xs font-medium text-[#A0A0A0] mb-2 uppercase tracking-wider">
+                    Duration
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'any', title: 'Any Duration' },
+                        { id: 'short', title: 'Under 4 min' },
+                        { id: 'medium', title: '4 - 20 min' },
+                        { id: 'long', title: 'Over 20 min' },
+                      ] as const
+                    ).map((option) => {
+                      const isSelected = pendingDurationFilter === option.id;
+                      return (
+                        <div
+                          key={option.id}
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            setPendingDurationFilter(option.id);
+                          }}
+                          className={`flex items-center justify-between p-3 rounded-xl cursor-pointer border transition-all min-h-[44px] ${
+                            isSelected
+                              ? 'bg-[#292929] border-[#FF5F1F] text-[#F2F2F2]'
+                              : 'bg-[#191919] border-[#2e2e2e] text-[#A0A0A0] hover:border-[#383838]'
+                          }`}
+                        >
+                          <span className="text-xs font-semibold">{option.title}</span>
+                          {isSelected && (
+                            <div className="w-4 h-4 rounded-full bg-[#FF5F1F] flex items-center justify-center text-white shrink-0">
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </div>
+              )}
+
+              {/* 3. Sort Options */}
+              <div>
+                <p className="text-xs font-medium text-[#A0A0A0] mb-2 uppercase tracking-wider">
+                  Sort By
+                </p>
+                <div className="space-y-2">
+                  {(
+                    [
+                      { id: 'relevance', title: 'Relevance', desc: 'Best matching search results' },
+                      { id: 'date', title: 'Upload Date', desc: 'Recently published editorial videos' },
+                      { id: 'viewCount', title: 'View Count', desc: 'Most viewed content' },
+                    ] as const
+                  ).map((option) => {
+                    const isSelected = pendingSortBy === option.id;
+                    return (
+                      <div
+                        key={option.id}
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setPendingSortBy(option.id);
+                        }}
+                        className={`flex items-center justify-between p-3 rounded-xl cursor-pointer border transition-all min-h-[46px] ${
+                          isSelected
+                            ? 'bg-[#292929] border-[#FF5F1F] text-[#F2F2F2]'
+                            : 'bg-[#191919] border-[#2e2e2e] text-[#A0A0A0] hover:border-[#383838]'
+                        }`}
+                      >
+                        <div>
+                          <p className="text-xs font-semibold">{option.title}</p>
+                          <p className="text-[11px] text-[#A0A0A0] mt-0.5">{option.desc}</p>
+                        </div>
+                        {isSelected && (
+                          <div className="w-5 h-5 rounded-full bg-[#FF5F1F] flex items-center justify-center text-white shrink-0">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
             </div>
 
             {/* Actions */}
@@ -425,6 +535,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                 onClick={() => {
                   triggerHaptic('selection');
                   setPendingSortBy('relevance');
+                  setPendingTypeFilter('all');
+                  setPendingDurationFilter('any');
                 }}
                 className="px-4 py-2.5 rounded-xl text-xs font-medium text-[#A0A0A0] hover:text-[#F2F2F2] min-h-[44px]"
               >

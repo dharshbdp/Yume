@@ -1,3 +1,5 @@
+export type ContentKind = 'long_form' | 'short' | 'live' | 'upcoming' | 'playlist' | 'channel' | 'unknown';
+
 export interface Video {
   id: string;
   title: string;
@@ -9,7 +11,10 @@ export interface Video {
   publishedAt: string;
   viewCount?: string;
   duration?: string;
+  durationSeconds?: number;
   likeCount?: string;
+  contentKind?: ContentKind;
+  liveBroadcastContent?: 'live' | 'upcoming' | 'none';
 }
 
 export interface WatchHistoryItem extends Video {
@@ -65,6 +70,11 @@ export type Screen = 'home' | 'subscriptions' | 'search' | 'library';
 
 export type LibraryTab = 'history' | 'saved' | 'liked' | 'playlists' | 'subscriptions';
 
+export type SearchTypeFilter = 'all' | 'video' | 'channel' | 'playlist';
+export type SearchDurationFilter = 'any' | 'short' | 'medium' | 'long';
+
 export interface SearchFilters {
-  sortBy: SearchSortFilter;
+  sortBy?: SearchSortFilter;
+  type?: SearchTypeFilter;
+  duration?: SearchDurationFilter;
 }
