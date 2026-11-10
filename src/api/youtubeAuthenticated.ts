@@ -138,4 +138,22 @@ export async function fetchChannelVideos(channelId: string): Promise<{ videos: V
   return res.json();
 }
 
+export async function fetchSubscriptionsFeed(refresh = false): Promise<{ videos: Video[]; cached: boolean; count: number }> {
+  const url = new URL('/api/youtube/subscriptions-feed', window.location.origin);
+  if (refresh) url.searchParams.set('refresh', 'true');
+
+  const res = await fetch(url.toString(), {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.message || `Failed to fetch subscriptions feed (${res.status})`);
+  }
+
+  return res.json();
+}
+
+
 

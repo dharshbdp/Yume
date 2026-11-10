@@ -61,7 +61,7 @@ export type Category =
 
 export type SearchSortFilter = 'relevance' | 'date' | 'viewCount';
 
-export type Screen = 'home' | 'search' | 'library';
+export type Screen = 'home' | 'subscriptions' | 'search' | 'library';
 
 export type LibraryTab = 'history' | 'saved' | 'liked' | 'playlists' | 'subscriptions';
 

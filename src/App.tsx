@@ -11,6 +11,7 @@ import { PlayerSheet } from './components/player/PlayerSheet';
 import { MiniPlayer } from './components/player/MiniPlayer';
 import { HomeScreen } from './components/screens/HomeScreen';
 import { SearchScreen } from './components/screens/SearchScreen';
+import { SubscriptionsScreen } from './components/screens/SubscriptionsScreen';
 import { LibraryScreen } from './components/screens/LibraryScreen';
 import { Screen } from './types';
 
@@ -89,6 +90,12 @@ const AppContent: React.FC = () => {
         <main className="flex-1 w-full">
           {currentScreen === 'home' && (
             <HomeScreen key={keyVersion} onShowToast={showToast} />
+          )}
+          {currentScreen === 'subscriptions' && (
+            <SubscriptionsScreen
+              onSelectScreen={(screen) => setCurrentScreen(screen)}
+              onShowToast={showToast}
+            />
           )}
           {currentScreen === 'search' && (
             <SearchScreen key={keyVersion} onShowToast={showToast} />
