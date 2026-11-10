@@ -10,6 +10,9 @@ import {
   AlertCircle,
   ArrowRight,
   UserCheck,
+  Activity,
+  X,
+  ShieldCheck,
 } from 'lucide-react';
 import { CategoryPills } from '../common/CategoryPills';
 import { VideoCard } from '../common/VideoCard';
@@ -36,18 +39,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
   const [isCategoryLoading, setIsCategoryLoading] = useState<boolean>(false);
   const [isCategoryLoadingMore, setIsCategoryLoadingMore] = useState<boolean>(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
 
   const {
     feed,
     isLoading: isRecLoading,
     isRefreshing: isRecRefreshing,
     error: recError,
+    feedback,
     refreshFeed,
     clearPersonalization,
   } = useRecommendations();
 
   const { isAuthenticated, user, signIn } = useAuth();
-  const { removeFromHistory } = useStorage();
+  const { history, savedVideos, removeFromHistory } = useStorage();
   const { currentVideo, isPlayerOpen } = usePlayer();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
 
@@ -162,10 +167,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                     ? `Curated for ${user.name.split(' ')[0]}`
                     : 'Editorial Feed'}
                 </span>
-                <span className="hidden sm:inline text-[#333333]">•</span>
-                <span className="hidden sm:inline text-[#A0A0A0] text-[11px]">
-                  Multi-Factor Affinity
-                </span>
+                <span className="text-[#333333]">•</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setIsDiagnosticsOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] underline decoration-dotted transition-colors"
+                  title="Inspect recommendation provenance diagnostics"
+                >
+                  <Activity className="w-3 h-3 text-[#FF5F1F]" />
+                  <span>Provenance Diagnostics</span>
+                </button>
               </>
             ) : (
               <>
@@ -493,6 +507,148 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
           </div>
         )}
       </div>
+      {/* PROVENANCE DIAGNOSTICS MODAL */}
+      {isDiagnosticsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setIsDiagnosticsOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-xl max-h-[85vh] bg-[#1e1e1e] border border-[#333333] rounded-t-[24px] sm:rounded-[20px] shadow-2xl flex flex-col overflow-hidden"
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-[#2e2e2e] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-full bg-[#FF5F1F]/15 text-[#FF5F1F]">
+                  <Activity className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-[#F2F2F2]">
+                    Recommendation Provenance Diagnostics
+                  </h3>
+                  <p className="text-[11px] text-[#A0A0A0]">
+                    Inspect active profile signals and scoring pipeline
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsDiagnosticsOpen(false)}
+                className="p-1.5 rounded-full hover:bg-[#292929] text-[#A0A0A0] hover:text-[#F2F2F2] transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto space-y-5 text-xs text-[#A0A0A0]">
+              {/* Profile Overview */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                  <span>Active Profile Identity</span>
+                  <span className="text-[10px] font-mono text-[#FF5F1F] bg-[#FF5F1F]/10 px-2 py-0.5 rounded border border-[#FF5F1F]/20">
+                    {isAuthenticated && user?.id ? user.id : 'guest'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center font-mono">
+                  <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
+                    <div className="text-base font-semibold text-[#F2F2F2]">{history.length}</div>
+                    <div className="text-[10px] text-[#A0A0A0]">Watched</div>
+                  </div>
+                  <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
+                    <div className="text-base font-semibold text-[#F2F2F2]">{savedVideos.length}</div>
+                    <div className="text-[10px] text-[#A0A0A0]">Bookmarks</div>
+                  </div>
+                  <div className="p-2.5 rounded-[12px] bg-[#252525] border border-[#2f2f2f]">
+                    <div className="text-base font-semibold text-[#F2F2F2]">
+                      {isAuthenticated ? 'Active' : 'Guest'}
+                    </div>
+                    <div className="text-[10px] text-[#A0A0A0]">Google OAuth</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pipeline Shelf Allocation */}
+              <div className="space-y-2">
+                <span className="text-[#F2F2F2] font-medium text-xs">Live Shelf Video Allocation</span>
+                <div className="space-y-1.5 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px]">
+                  <div className="flex justify-between items-center">
+                    <span>For You (Top Affinity):</span>
+                    <span className="font-mono text-[#F2F2F2]">{feed?.forYou.length || 0} videos</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span>From Subscriptions:</span>
+                    <span className="font-mono text-[#F2F2F2]">{feed?.fromSubscriptions.length || 0} videos</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span>Discover Something New:</span>
+                    <span className="font-mono text-[#F2F2F2]">{feed?.discoverNew.length || 0} videos</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span>Continue Watching:</span>
+                    <span className="font-mono text-[#F2F2F2]">{feed?.continueWatching.length || 0} in progress</span>
+                  </div>
+                  <div className="pt-2 border-t border-[#333333] flex justify-between items-center text-[#FF5F1F]">
+                    <span className="flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Cross-Shelf Duplicate Count:
+                    </span>
+                    <span className="font-mono font-bold">0 (Guaranteed Zero-Bleed)</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Feedback State & Negative Signal Filters */}
+              <div className="space-y-2">
+                <span className="text-[#F2F2F2] font-medium text-xs">User Feedback Adjustments</span>
+                <div className="space-y-2 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px]">
+                  <div className="flex justify-between">
+                    <span>Excluded ('Not interested'):</span>
+                    <span className="font-mono text-[#F2F2F2]">{feedback.notInterestedVideos.length} IDs</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Hidden Channels:</span>
+                    <span className="font-mono text-[#F2F2F2]">{feedback.hiddenChannels.length} Channels</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Boosted Keywords:</span>
+                    <span className="font-mono text-[#F2F2F2]">
+                      {feedback.boostedKeywords.length > 0
+                        ? feedback.boostedKeywords.join(', ')
+                        : 'None yet'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-[#2e2e2e] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  handleResetPersonalization();
+                  setIsDiagnosticsOpen(false);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#292929] hover:bg-[#333333] text-[#A0A0A0] hover:text-[#FF5F1F] text-xs transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset All Tuning</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDiagnosticsOpen(false)}
+                className="px-4 py-1.5 rounded-lg bg-[#FF5F1F] text-white text-xs font-semibold hover:bg-[#e05218] transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

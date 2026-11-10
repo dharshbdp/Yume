@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Bookmark, Play, Check, Trash2, MoreVertical, Sparkles, EyeOff, Ban } from 'lucide-react';
+import { Bookmark, Play, Check, Trash2, MoreVertical, Sparkles, EyeOff, Ban, Info } from 'lucide-react';
 import { Video, WatchHistoryItem } from '../../types';
 import { formatPublishedDate } from '../../api/youtube';
 import { useStorage } from '../../context/StorageContext';
@@ -26,7 +26,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
 }) => {
   const { playVideo } = usePlayer();
   const { isSaved, toggleSaveVideo } = useStorage();
-  const { provideFeedback } = useRecommendations();
+  const { provideFeedback, getProvenance } = useRecommendations();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -105,6 +105,18 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     triggerHaptic('medium');
     provideFeedback('hide_channel', video);
     onShowToast?.(`Hidden channel: ${video.channelTitle}`);
+  };
+
+  const handleShowProvenance = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsMenuOpen(false);
+    triggerHaptic('light');
+    const prov = getProvenance(video.id);
+    if (prov && prov.reasons.length > 0) {
+      onShowToast?.(`Why: ${prov.reasons.join(' • ')} (${prov.score} pts)`);
+    } else {
+      onShowToast?.('Why: Curated based on editorial discipline affinity');
+    }
   };
 
   const relativeDate = formatPublishedDate(video.publishedAt);
@@ -209,6 +221,14 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                     <span className="truncate">Hide channel</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={handleShowProvenance}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-xs text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929] transition-colors border-t border-[#333333]/50 mt-1"
+                >
+                  <Info className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                  <span>Why recommended?</span>
+                </button>
               </div>
             )}
           </div>
@@ -329,6 +349,18 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                           </div>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={handleShowProvenance}
+                        className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929] transition-colors border-t border-[#333333]/50"
+                      >
+                        <Info className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
+                        <div className="flex flex-col text-left">
+                          <span className="font-medium text-[#F2F2F2]">Why recommended?</span>
+                          <span className="text-[10px] text-[#A0A0A0]">Inspect scoring provenance</span>
+                        </div>
+                      </button>
                     </div>
                   )}
                 </div>

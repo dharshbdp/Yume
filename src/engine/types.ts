@@ -26,6 +26,11 @@ export interface ScoredVideo {
   reasons: string[];
 }
 
+export interface VideoProvenance {
+  score: number;
+  reasons: string[];
+}
+
 export interface RecommendationSections {
   forYou: Video[];
   fromSubscriptions: Video[];
@@ -35,6 +40,7 @@ export interface RecommendationSections {
     category: Category;
     videos: Video[];
   }[];
+  provenance?: Record<string, VideoProvenance>;
 }
 
 export type FeedbackAction = 'not_interested' | 'more_like_this' | 'hide_channel';

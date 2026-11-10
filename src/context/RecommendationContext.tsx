@@ -12,6 +12,7 @@ import {
   RecommendationSections,
   RecommendationFeedback,
   FeedbackAction,
+  VideoProvenance,
   loadFeedback,
   recordFeedback,
   clearFeedback,
@@ -33,6 +34,7 @@ interface RecommendationContextType {
   refreshFeed: () => Promise<void>;
   provideFeedback: (action: FeedbackAction, video: Video) => Promise<void>;
   clearPersonalization: () => void;
+  getProvenance: (videoId: string) => VideoProvenance | undefined;
 }
 
 const RecommendationContext = createContext<RecommendationContextType | undefined>(undefined);
@@ -182,6 +184,13 @@ export const RecommendationProvider: React.FC<{ children: ReactNode }> = ({ chil
     loadFeed(true);
   }, [accountId, loadFeed]);
 
+  const getProvenance = useCallback(
+    (videoId: string) => {
+      return feed?.provenance?.[videoId];
+    },
+    [feed]
+  );
+
   return (
     <RecommendationContext.Provider
       value={{
@@ -193,6 +202,7 @@ export const RecommendationProvider: React.FC<{ children: ReactNode }> = ({ chil
         refreshFeed,
         provideFeedback,
         clearPersonalization,
+        getProvenance,
       }}
     >
       {children}
@@ -217,6 +227,7 @@ export const useRecommendations = (): RecommendationContextType => {
       refreshFeed: async () => {},
       provideFeedback: async () => {},
       clearPersonalization: () => {},
+      getProvenance: () => undefined,
     };
   }
   return context;

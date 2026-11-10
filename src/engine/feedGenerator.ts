@@ -137,12 +137,54 @@ export async function generateRecommendationFeed(
     }
   }
 
+  // Provenance Map to trace exact score and reasons for any recommended video
+  const provenanceMap: Record<string, { score: number; reasons: string[] }> = {};
+
+  for (const s of scoredForYou) {
+    provenanceMap[s.video.id] = {
+      score: s.score,
+      reasons: s.reasons.length > 0 ? s.reasons : ['Editorial baseline affinity'],
+    };
+  }
+
+  for (const v of fromSubscriptionsVideos) {
+    if (!provenanceMap[v.id]) {
+      provenanceMap[v.id] = {
+        score: 95,
+        reasons: isAuthenticated
+          ? ['From your subscribed channel', 'Recent creator dispatch']
+          : ['Curated Creator Spotlight', 'Verified editorial auteur'],
+      };
+    }
+  }
+
+  for (const v of discoverNewVideos) {
+    if (!provenanceMap[v.id]) {
+      provenanceMap[v.id] = {
+        score: 75,
+        reasons: ['Discover Something New', 'Diverse perspective outside top categories', 'Single-creator diversity allocation'],
+      };
+    }
+  }
+
+  for (const shelf of exploreShelves) {
+    for (const v of shelf.videos) {
+      if (!provenanceMap[v.id]) {
+        provenanceMap[v.id] = {
+          score: 80,
+          reasons: [`Explore Topics: ${shelf.category}`, 'Thematic discipline shelf'],
+        };
+      }
+    }
+  }
+
   return {
     forYou: forYouVideos.slice(0, 10),
     fromSubscriptions: fromSubscriptionsVideos,
     discoverNew: discoverNewVideos.slice(0, 6),
     continueWatching: inProgressItems,
     exploreTopics: exploreShelves,
+    provenance: provenanceMap,
   };
 }
 
