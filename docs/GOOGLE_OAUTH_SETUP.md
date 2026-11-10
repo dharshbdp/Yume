@@ -148,3 +148,4 @@ VITE_YOUTUBE_API_KEY=your_api_key_here
 | `/api/youtube/playlist-items` | `GET` | `youtube.readonly` | Fetches videos inside a specified playlist (`?playlistId=...`). |
 | `/api/youtube/liked` | `GET` | `youtube.readonly` | Fetches authenticated user's liked videos (`myRating=like`). |
 | `/api/youtube/channel` | `GET` | `youtube.readonly` | Fetches authenticated user's primary channel identity. |
+

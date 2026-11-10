@@ -77,3 +77,4 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   res.setHeader('Location', googleAuthUrl.toString());
   res.end();
 }
+

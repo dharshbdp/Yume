@@ -81,3 +81,4 @@ export function clearCookie(res: ServerResponse, name: string, path = '/'): void
     sameSite: 'Lax',
   });
 }
+
