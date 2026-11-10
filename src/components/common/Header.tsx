@@ -20,6 +20,10 @@ export const Header: React.FC<HeaderProps> = ({
   onInstallApp,
 }) => {
   const isKeyActive = hasApiKey();
+  const isStandalone = typeof window !== 'undefined' && (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as any).standalone === true
+  );
 
   return (
     <header className="sticky top-0 z-30 bg-[#191919]/90 backdrop-blur-md border-b border-[#292929] transition-colors">
@@ -41,8 +45,8 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* PWA Install Button (if available on Android/Brave) */}
-          {installPrompt && (
+          {/* PWA Install Button (if available on Android/Brave and not running standalone) */}
+          {installPrompt && !isStandalone && (
             <button
               onClick={() => {
                 triggerHaptic('light');

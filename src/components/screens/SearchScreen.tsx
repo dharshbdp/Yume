@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Search, X, SlidersHorizontal, Clock, Sparkles, AlertCircle, Check } from 'lucide-react';
 import { VideoCard } from '../common/VideoCard';
 import { SkeletonCard } from '../common/SkeletonCard';
@@ -7,6 +7,7 @@ import { searchVideos } from '../../api/youtube';
 import { SEARCH_SUGGESTIONS } from '../../api/mockData';
 import { Video, SearchSortFilter } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import { usePlayer } from '../../context/PlayerContext';
 
 interface SearchScreenProps {
   onShowToast: (message: string) => void;
@@ -32,6 +33,9 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
       return [];
     }
   });
+
+  const { currentVideo, isPlayerOpen } = usePlayer();
+  const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
 
   const saveRecentSearch = (searchTerm: string) => {
     if (!searchTerm.trim()) return;
@@ -93,6 +97,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     if (query.trim()) {
       triggerHaptic('light');
       executeSearch(query);
+      (document.activeElement as HTMLElement)?.blur?.();
     }
   };
 
@@ -119,25 +124,30 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
   };
 
   return (
-    <div className="min-h-screen pb-28 pt-4">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className={`min-h-screen pt-3 ${hasMiniPlayer ? 'pb-36' : 'pb-24'} transition-all`}>
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         
-        {/* Search Input Bar */}
-        <form onSubmit={handleSubmit} className="relative flex items-center gap-3">
+        {/* Search Input Bar with Android Keyboard Optimization */}
+        <form onSubmit={handleSubmit} className="relative flex items-center gap-2.5">
           <div className="relative flex-1">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A0A0A0]" />
             <input
-              type="text"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck="false"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search cinema, architecture, essays..."
-              className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-9 py-3 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
+              placeholder="Search cinema, essays, 4K..."
+              className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={handleClear}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#A0A0A0] hover:text-[#F2F2F2]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] min-w-[36px] min-h-[36px] flex items-center justify-center"
                 aria-label="Clear query"
               >
                 <X className="w-4 h-4" />
@@ -149,7 +159,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
           <button
             type="button"
             onClick={handleOpenFilters}
-            className={`p-3 rounded-2xl border transition-all active:scale-95 ${
+            className={`p-2.5 rounded-2xl border transition-all active:scale-95 min-w-[42px] min-h-[42px] flex items-center justify-center ${
               sortBy !== 'relevance'
                 ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
                 : 'bg-[#222222] border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#444444]'
@@ -163,11 +173,11 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
 
         {/* When no active query, show Search Suggestions & Recent Searches */}
         {!activeQuery && !isLoading && (
-          <div className="mt-8 space-y-8 max-w-2xl">
+          <div className="mt-6 space-y-6 max-w-2xl">
             {/* Recent Searches */}
             {recentSearches.length > 0 && (
               <div>
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-2.5">
                   <h4 className="text-xs font-semibold text-[#F2F2F2] uppercase tracking-wider">
                     Recent Searches
                   </h4>
@@ -177,12 +187,12 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                       setRecentSearches([]);
                       localStorage.removeItem(SEARCH_HISTORY_KEY);
                     }}
-                    className="text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors"
+                    className="text-[11px] text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors py-1"
                   >
                     Clear All
                   </button>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {recentSearches.map((term) => (
                     <div
                       key={term}
@@ -190,16 +200,17 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                         triggerHaptic('selection');
                         setQuery(term);
                         executeSearch(term);
+                        (document.activeElement as HTMLElement)?.blur?.();
                       }}
-                      className="flex items-center justify-between py-2.5 px-3.5 bg-[#222222]/60 hover:bg-[#222222] rounded-xl cursor-pointer text-xs text-[#F2F2F2] group transition-colors"
+                      className="flex items-center justify-between py-2 px-3 bg-[#222222]/60 hover:bg-[#222222] rounded-xl cursor-pointer text-xs text-[#F2F2F2] group transition-colors min-h-[40px]"
                     >
-                      <div className="flex items-center gap-3 truncate">
-                        <Clock className="w-3.5 h-3.5 text-[#A0A0A0] group-hover:text-[#FF5F1F] transition-colors" />
+                      <div className="flex items-center gap-2.5 truncate">
+                        <Clock className="w-3.5 h-3.5 text-[#A0A0A0] group-hover:text-[#FF5F1F] transition-colors shrink-0" />
                         <span className="truncate">{term}</span>
                       </div>
                       <button
                         onClick={(e) => removeRecentSearch(e, term)}
-                        className="p-1 text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors"
+                        className="p-1.5 text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center shrink-0"
                         title="Remove term"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -212,11 +223,11 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
 
             {/* Suggested Exploration Queries */}
             <div>
-              <h4 className="text-xs font-semibold text-[#F2F2F2] uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <h4 className="text-xs font-semibold text-[#F2F2F2] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
                 <span>Suggested Explorations</span>
               </h4>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-2">
                 {SEARCH_SUGGESTIONS.map((suggestion) => (
                   <button
                     key={suggestion}
@@ -224,8 +235,9 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                       triggerHaptic('selection');
                       setQuery(suggestion);
                       executeSearch(suggestion);
+                      (document.activeElement as HTMLElement)?.blur?.();
                     }}
-                    className="px-3.5 py-2 rounded-full text-xs bg-[#222222] border border-[#2e2e2e] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#FF5F1F]/40 transition-all active:scale-95"
+                    className="px-3.5 py-2 rounded-full text-xs bg-[#222222] border border-[#2e2e2e] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#FF5F1F]/40 transition-all active:scale-95 min-h-[36px] flex items-center justify-center"
                   >
                     {suggestion}
                   </button>
@@ -236,10 +248,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
         )}
 
         {/* Search Results Feed */}
-        <div className="mt-6">
+        <div className="mt-5">
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+              {[1, 2, 3, 4].map((i) => (
                 <SkeletonCard key={i} />
               ))}
             </div>
@@ -254,20 +266,20 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
           ) : (
             results.length > 0 && (
               <>
-                <div className="flex items-center justify-between text-xs text-[#A0A0A0] pb-4">
-                  <span>
+                <div className="flex items-center justify-between text-xs text-[#A0A0A0] pb-3">
+                  <span className="truncate pr-2">
                     Results for <strong className="text-[#F2F2F2]">"{activeQuery}"</strong>
                   </span>
                   <button
                     onClick={handleOpenFilters}
-                    className="flex items-center gap-1 text-[#FF5F1F] hover:underline"
+                    className="flex items-center gap-1 text-[#FF5F1F] hover:underline shrink-0"
                   >
-                    <span>Sorted by {sortBy}</span>
+                    <span className="capitalize">{sortBy}</span>
                     <SlidersHorizontal className="w-3 h-3" />
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
                   {results.map((video) => (
                     <VideoCard
                       key={video.id}
@@ -283,7 +295,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                     <button
                       onClick={() => executeSearch(activeQuery, sortBy, nextPageToken)}
                       disabled={isLoadingMore}
-                      className="px-6 py-2.5 rounded-full text-xs font-semibold bg-[#222222] hover:bg-[#292929] text-[#F2F2F2] border border-[#333333] hover:border-[#FF5F1F]/50 transition-all active:scale-95 disabled:opacity-50"
+                      className="px-6 py-2.5 rounded-full text-xs font-semibold bg-[#222222] hover:bg-[#292929] text-[#F2F2F2] border border-[#333333] hover:border-[#FF5F1F]/50 transition-all active:scale-95 disabled:opacity-50 min-h-[44px]"
                     >
                       {isLoadingMore ? 'Loading more...' : 'Load More Results'}
                     </button>
@@ -303,11 +315,11 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
           onClick={() => setIsBottomSheetOpen(false)}
         >
           <div 
-            className="w-full max-w-md mx-auto bg-[#222222] border-t border-[#333333] rounded-t-[22px] p-5 shadow-2xl animate-slide-up"
+            className="w-full max-w-md mx-auto bg-[#222222] border-t border-[#333333] rounded-t-[22px] p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-2xl animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Sheet Handle */}
-            <div className="w-10 h-1 bg-[#333333] rounded-full mx-auto mb-4" />
+            <div className="w-10 h-1 bg-[#444444] rounded-full mx-auto mb-4" />
 
             {/* Sheet Title */}
             <div className="flex items-center justify-between pb-3 border-b border-[#2e2e2e]">
@@ -317,7 +329,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
               </div>
               <button
                 onClick={() => setIsBottomSheetOpen(false)}
-                className="p-1 text-[#A0A0A0] hover:text-[#F2F2F2]"
+                className="p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] min-w-[36px] min-h-[36px] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -344,7 +356,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                       triggerHaptic('selection');
                       setPendingSortBy(option.id);
                     }}
-                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer border transition-all ${
+                    className={`flex items-center justify-between p-3.5 rounded-xl cursor-pointer border transition-all min-h-[48px] ${
                       isSelected
                         ? 'bg-[#292929] border-[#FF5F1F] text-[#F2F2F2]'
                         : 'bg-[#191919] border-[#2e2e2e] text-[#A0A0A0] hover:border-[#383838]'
@@ -372,7 +384,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                   triggerHaptic('selection');
                   setPendingSortBy('relevance');
                 }}
-                className="px-3.5 py-2.5 rounded-xl text-xs font-medium text-[#A0A0A0] hover:text-[#F2F2F2]"
+                className="px-4 py-2.5 rounded-xl text-xs font-medium text-[#A0A0A0] hover:text-[#F2F2F2] min-h-[44px]"
               >
                 Reset
               </button>
@@ -380,7 +392,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
               <button
                 type="button"
                 onClick={handleApplyFilters}
-                className="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-[#FF5F1F] hover:bg-[#e65115] text-white shadow-md transition-all active:scale-95"
+                className="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-[#FF5F1F] hover:bg-[#e65115] text-white shadow-md transition-all active:scale-95 min-h-[44px]"
               >
                 Apply Filters
               </button>

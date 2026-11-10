@@ -7,6 +7,7 @@ import { EmptyState } from '../common/EmptyState';
 import { fetchVideosByCategory } from '../../api/youtube';
 import { Video, Category } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import { usePlayer } from '../../context/PlayerContext';
 
 interface HomeScreenProps {
   onShowToast: (message: string) => void;
@@ -22,6 +23,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { currentVideo, isPlayerOpen } = usePlayer();
+  const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
 
   // Pull-to-refresh state
   const [pullDistance, setPullDistance] = useState(0);
@@ -129,7 +133,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
   return (
     <div
-      className="min-h-screen pb-28 relative"
+      className={`min-h-screen relative w-full ${
+        hasMiniPlayer ? 'pb-36' : 'pb-24'
+      } transition-all`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -154,7 +160,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
         </div>
       </div>
 
-      {/* Category Filter Bar */}
+      {/* Category Filter Bar (Horizontally scrollable) */}
       <CategoryPills
         selectedCategory={selectedCategory}
         onSelectCategory={(cat) => {
@@ -164,9 +170,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
         }}
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* Main Container - Optimized for mobile viewport efficiency */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         {/* Editorial Feed Header */}
-        <div className="pt-4 pb-2.5 flex items-center justify-between text-xs text-[#A0A0A0]">
+        <div className="pt-3.5 pb-2 flex items-center justify-between text-xs text-[#A0A0A0]">
           <div className="flex items-center gap-1.5 font-medium tracking-tight">
             <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
             <span>Curated for {selectedCategory}</span>
@@ -185,9 +192,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
           </button>
         </div>
 
-        {/* Responsive Multi-column Grid (1 col on mobile, 2 on tablet, 3-4 on desktop) */}
+        {/* Feed: 1 column on mobile with full viewport width, multi-column on desktop */}
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-1">
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <SkeletonCard key={i} />
             ))}
@@ -210,7 +217,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
           />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-1">
               {videos.map((video) => (
                 <VideoCard
                   key={video.id}

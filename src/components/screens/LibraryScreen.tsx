@@ -20,7 +20,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const { history, savedVideos, clearHistory, removeFromHistory, removeFromSaved } = useStorage();
-  const { playVideo } = usePlayer();
+  const { playVideo, currentVideo, isPlayerOpen } = usePlayer();
+  const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
 
   const handleClearHistory = () => {
     triggerHaptic('medium');
@@ -45,7 +46,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const recentWatched = history.slice(0, 5);
 
   return (
-    <div className="min-h-screen pb-28 pt-4">
+    <div className={`min-h-screen pt-4 transition-all ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Tabs Row with Refined Spacing */}
