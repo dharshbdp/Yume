@@ -292,3 +292,4 @@ export function mapLegacyEventType(legacyType: string): BehaviouralEventType {
       return 'VIDEO_PROGRESS';
   }
 }
+

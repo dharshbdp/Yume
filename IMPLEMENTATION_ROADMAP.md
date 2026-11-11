@@ -119,3 +119,29 @@
   5. Authored `RELEASE_NOTES.md` documenting v1.0.0 capabilities and verification evidence.
   6. Verified full regression test suite (7/7 passing) and clean production bundle compilation (`tsc -b && vite build`).
 * **Commits:** `fe44af5` & Documentation updates.
+
+---
+
+### Milestone 8: Functional Recovery, True Personalized Discovery & Shorts Classification (P0/P1 — Complete)
+* **Goal:** Eliminate Shorts leakage in Home feeds, decode HTML entities in search results, implement thumbnail fallbacks, and build the 6-stream personalized discovery engine.
+* **Delivered:**
+  1. Built multi-factor content classification engine (`src/engine/contentClassifier.ts`) with 180s Shorts ceiling, hashtag parsing, ambiguous quarantine, and LRU cache.
+  2. Implemented universal HTML entity decoder (`src/utils/text.ts`) and multi-tier thumbnail normalization/fallback system (`src/utils/media.ts`).
+  3. Upgraded `search.ts` server endpoint and `VideoCard.tsx` with automatic entity decoding and `onError` image fallback.
+  4. Built 6 independent candidate discovery streams (interests, topics, similar content, new creators, trending, and supplementary subscriptions) in `discoveryEngine.ts` and `feedGenerator.ts`.
+  5. Surfaced live candidate distribution diagnostics and Shorts exclusion counts in `HomeScreen.tsx` Provenance Diagnostics modal.
+  6. Added automated test suites `tests/intelligence/contentClassifier.test.ts` (18/18 passed) and `tests/intelligence/phase4Discovery.test.ts` (15/15 passed), plus end-to-end integration tests `tests/integration/functionalRecovery.test.ts` (52/52 passed).
+* **Commit:** `1ebd84f`
+
+---
+
+### Milestone 9: Phase 5A Behavioural Intelligence Foundation & Unified Event System (P1 — Complete)
+* **Goal:** Transform Yume into a behaviour-aware personalized recommendation platform with unified event tracking, accurate watch metrics, and session intelligence.
+* **Delivered:**
+  1. Created `src/engine/behaviouralEvents.ts` supporting 18 canonical event types (`VIDEO_PLAY`, `VIDEO_PAUSE`, `VIDEO_RESUME`, `VIDEO_PROGRESS`, `VIDEO_COMPLETED`, `VIDEO_ABANDONED`, `VIDEO_REPLAYED`, `SHORTS_SWIPE_AWAY`, etc.) with in-memory spam throttling and duplicate impression suppression.
+  2. Created `src/engine/sessionIntelligence.ts` identifying short-term viewing interests, recently explored topics, and repeated creators per browser session.
+  3. Instrumented `VideoPlayer.tsx` for playback lifecycle and `ShortsPlayer.tsx` for reel gestures, loops, and actions.
+  4. Integrated session adaptation boosts (+8 to +15 pts) and negative abandonment penalties (-25 pts) in `interestProfiler.ts` and `scorer.ts`.
+  5. Surfaced Unified Behavioural Telemetry metrics and Active Session Intelligence in `HomeScreen.tsx` Provenance Diagnostics modal.
+  6. Added comprehensive automated test suite `tests/intelligence/behaviouralIntelligence.test.ts` (7/7 test blocks passed) and master test runner `tests/runAll.ts` (11/11 test suites passing cleanly).
+* **Commits:** `d1ef823` & `ce992bd`

@@ -270,3 +270,4 @@ export function computeAggregateBehaviouralMetrics(
     activeSessionId: getActiveSessionId(),
   };
 }
+
