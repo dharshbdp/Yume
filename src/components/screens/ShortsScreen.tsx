@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { loadTelemetryEvents } from '../../engine/telemetry';
 import { buildShortsProfile } from '../../engine/shortsProfiler';
 import { rankShorts } from '../../engine/shortsScorer';
+import { isEligibleShortsFeedVideo } from '../../engine/contentClassifier';
 
 interface ShortsScreenProps {
   onShowToast: (message: string) => void;
@@ -33,12 +34,7 @@ export const ShortsScreen: React.FC<ShortsScreenProps> = ({ onShowToast }) => {
       if (isAuthenticated) {
         try {
           const subFeed = await fetchSubscriptionsFeed();
-          const subShorts = (subFeed.videos || []).filter(
-            (v) =>
-              v.contentKind === 'short' ||
-              (v.title && v.title.toLowerCase().includes('#shorts')) ||
-              (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60)
-          );
+          const subShorts = (subFeed.videos || []).filter(isEligibleShortsFeedVideo);
           candidates.push(...subShorts.map((v) => ({ ...v, contentKind: 'short' as const })));
         } catch {
           // Subscriptions feed might not be available or fail, continue with general discovery
@@ -52,13 +48,7 @@ export const ShortsScreen: React.FC<ShortsScreenProps> = ({ onShowToast }) => {
         duration: 'short',
       });
 
-      const discoveredShorts = (searchRes.videos || []).filter(
-        (v) =>
-          v.contentKind === 'short' ||
-          (v.title && v.title.toLowerCase().includes('#shorts')) ||
-          (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) ||
-          !v.durationSeconds // YouTube Shorts from mobile/lockup renderer often omit duration in minutes
-      );
+      const discoveredShorts = (searchRes.videos || []).filter(isEligibleShortsFeedVideo);
 
       for (const item of discoveredShorts) {
         if (!candidates.some((c) => c.id === item.id)) {

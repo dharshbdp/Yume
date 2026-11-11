@@ -2,6 +2,8 @@ import { Video, Category, SearchSortFilter, ContentKind, SearchFilters, SearchTy
 import { MOCK_VIDEOS, CATEGORY_MAP, CATEGORY_QUERIES } from './mockData';
 import { getApiKey } from './apiKeyManager';
 import { recordQuotaConsumption } from '../engine/analytics';
+import { decodeHtmlEntities } from '../utils/text';
+import { normalizeThumbnailUrl } from '../utils/media';
 
 const BASE_URL = 'https://www.googleapis.com/youtube/v3';
 
@@ -214,7 +216,19 @@ export async function fetchVideosByCategory(
   const apiKey = getApiKey();
 
   if (!apiKey) {
-    await new Promise((r) => setTimeout(r, 200));
+    const q = CATEGORY_QUERIES[category] || 'cinematic 4k nature science documentary';
+    try {
+      const searchRes = await searchVideos(q, { type: 'video', duration: 'any' }, pageToken);
+      if (searchRes.videos && searchRes.videos.length > 0) {
+        return {
+          videos: searchRes.videos,
+          nextPageToken: searchRes.nextPageToken,
+          isMock: false,
+        };
+      }
+    } catch {
+      // Fall through to catalog fallback
+    }
     const targetIds = CATEGORY_MAP[category] || CATEGORY_MAP['All'];
     const filtered = MOCK_VIDEOS.filter((v) => targetIds.includes(v.id));
     return { 
@@ -467,8 +481,18 @@ export async function fetchVideoDetails(videoId: string): Promise<Video> {
 export async function fetchRelatedVideos(currentVideoId: string, titleHint?: string): Promise<Video[]> {
   const apiKey = getApiKey();
 
-  // If no API key, return other verified videos from catalog
+  // If no API key, use live search proxy for authentic related videos
   if (!apiKey) {
+    const searchQuery = titleHint ? titleHint.slice(0, 45) : 'recommended video';
+    try {
+      const searchRes = await searchVideos(searchQuery, { type: 'video', duration: 'any' });
+      const related = (searchRes.videos || []).filter((v) => v.id !== currentVideoId);
+      if (related.length > 0) {
+        return related.slice(0, 8);
+      }
+    } catch {
+      // Fall through to catalog fallback
+    }
     const remaining = MOCK_VIDEOS.filter((v) => v.id !== currentVideoId);
     return remaining.slice(0, 8);
   }

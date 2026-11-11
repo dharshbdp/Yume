@@ -6,6 +6,8 @@ import { useStorage } from '../../context/StorageContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useRecommendations } from '../../context/RecommendationContext';
 import { triggerHaptic } from '../../utils/haptics';
+import { decodeHtmlEntities } from '../../utils/text';
+import { normalizeThumbnailUrl, FALLBACK_THUMBNAIL_SVG } from '../../utils/media';
 
 interface VideoCardProps {
   video: Video | WatchHistoryItem;
@@ -144,10 +146,18 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         {/* Compact 16:9 Thumbnail */}
         <div className="relative w-36 aspect-video shrink-0 rounded-[12px] overflow-hidden bg-[#222222]">
           <img
-            src={video.thumbnailUrl}
-            alt={video.title}
+            src={normalizeThumbnailUrl(video.thumbnailUrl, video.id)}
+            alt={decodeHtmlEntities(video.title)}
             loading="lazy"
             draggable={false}
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (target.src.includes('maxresdefault.jpg')) {
+                target.src = `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`;
+              } else if (!target.src.includes('data:image/svg')) {
+                target.src = FALLBACK_THUMBNAIL_SVG;
+              }
+            }}
             className="w-full h-full object-cover pointer-events-none select-none group-hover:scale-105 transition-transform duration-300"
           />
           {video.duration && (
@@ -183,9 +193,9 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         {/* Compact Metadata */}
         <div className="flex-1 min-w-0 pr-1">
           <h4 className="text-xs font-medium text-[#F2F2F2] line-clamp-2 leading-snug group-hover:text-[#FF5F1F] transition-colors">
-            {video.title}
+            {decodeHtmlEntities(video.title)}
           </h4>
-          <p className="text-[11px] text-[#A0A0A0] mt-1 truncate">{video.channelTitle}</p>
+          <p className="text-[11px] text-[#A0A0A0] mt-1 truncate">{decodeHtmlEntities(video.channelTitle)}</p>
           <div className="flex items-center gap-1.5 text-[10px] text-[#A0A0A0]/70 mt-0.5">
             {video.viewCount && <span>{video.viewCount}</span>}
             {video.viewCount && relativeDate && <span>•</span>}
@@ -312,10 +322,18 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       {/* Cinematic 16:9 Thumbnail Container */}
       <div className="relative aspect-video w-full rounded-[15px] overflow-hidden bg-[#222222] shadow-sm">
         <img
-          src={video.thumbnailUrl}
-          alt={video.title}
+          src={normalizeThumbnailUrl(video.thumbnailUrl, video.id)}
+          alt={decodeHtmlEntities(video.title)}
           loading="lazy"
           draggable={false}
+          onError={(e) => {
+            const target = e.currentTarget;
+            if (target.src.includes('maxresdefault.jpg')) {
+              target.src = `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`;
+            } else if (!target.src.includes('data:image/svg')) {
+              target.src = FALLBACK_THUMBNAIL_SVG;
+            }
+          }}
           className="w-full h-full object-cover pointer-events-none select-none group-hover:scale-[1.025] transition-transform duration-500 ease-out"
         />
 
@@ -507,12 +525,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       <div className="mt-2.5 sm:mt-3 px-0.5 flex flex-col justify-between flex-1">
         <div>
           <h3 className="text-[14px] sm:text-[15px] font-medium text-[#F2F2F2] line-clamp-2 leading-snug tracking-tight group-hover:text-[#FF5F1F] transition-colors">
-            {video.title}
+            {decodeHtmlEntities(video.title)}
           </h3>
 
           <div className="flex items-center gap-2 mt-1 sm:mt-1.5 text-xs text-[#A0A0A0]">
             <span className="font-normal text-[#F2F2F2]/80 truncate max-w-[180px]">
-              {video.channelTitle}
+              {decodeHtmlEntities(video.channelTitle)}
             </span>
             {video.viewCount && (
               <>

@@ -40,6 +40,18 @@ export interface VideoProvenance {
   reasons: string[];
 }
 
+export interface CandidateDistributionDiagnostics {
+  interestDiscoveryCount: number;
+  topicDiscoveryCount: number;
+  similarContentDiscoveryCount: number;
+  newCreatorDiscoveryCount: number;
+  popularTrendingDiscoveryCount: number;
+  subscriptionCandidatesCount: number;
+  totalCandidatesCount: number;
+  shortsFilteredOutCount: number;
+  unknownClassificationsCount: number;
+}
+
 export interface RecommendationSections {
   forYou: Video[];
   fromSubscriptions: Video[];
@@ -51,6 +63,7 @@ export interface RecommendationSections {
   }[];
   provenance?: Record<string, VideoProvenance>;
   subscriptionsCount?: number;
+  distribution?: CandidateDistributionDiagnostics;
 }
 
 export type FeedbackAction = 'not_interested' | 'more_like_this' | 'hide_channel';

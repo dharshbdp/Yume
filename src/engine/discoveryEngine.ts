@@ -1,6 +1,7 @@
-import { Video, Category } from '../types';
-import { fetchVideosByCategory } from '../api/youtube';
+import { Video, Category, WatchHistoryItem } from '../types';
+import { fetchVideosByCategory, searchVideos } from '../api/youtube';
 import { fetchSubscriptionsFeed } from '../api/youtubeAuthenticated';
+import { isEligibleHomeFeedVideo, classifyVideo } from './contentClassifier';
 
 // In-memory candidate pool cache with 10-minute expiry to preserve API quota
 interface CategoryPoolCache {
@@ -10,6 +11,9 @@ interface CategoryPoolCache {
 
 const categoryCache = new Map<Category, CategoryPoolCache>();
 const CATEGORY_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+
+const similarContentCache = new Map<string, { timestamp: number; videos: Video[] }>();
+const SIMILAR_CACHE_TTL = 15 * 60 * 1000; // 15 minutes
 
 /**
  * Fetch candidate videos for a category with aggressive quota protection and caching.
@@ -76,7 +80,6 @@ export async function fetchSubscribedUploads(isAuthenticated: boolean): Promise<
 export async function fetchDiscoverNewCandidates(
   excludedCategories: Category[] = []
 ): Promise<Video[]> {
-  // Rotate through niche editorial categories that expand user horizons
   const candidateCategories: Category[] = [
     'Architecture',
     'Philosophy',
@@ -99,3 +102,88 @@ export async function fetchDiscoverNewCandidates(
   return combined;
 }
 
+/**
+ * Discovers videos similar to user's recently watched or saved content.
+ */
+export async function fetchSimilarContentCandidates(
+  history: WatchHistoryItem[] = [],
+  savedVideos: Video[] = []
+): Promise<Video[]> {
+  // Use recent 2 items from history and 1 from saved
+  const referenceVideos: Video[] = [
+    ...history.slice(0, 2),
+    ...savedVideos.slice(0, 1),
+  ].filter(Boolean);
+
+  if (referenceVideos.length === 0) return [];
+
+  const candidates: Video[] = [];
+
+  for (const ref of referenceVideos) {
+    const cacheKey = ref.id;
+    const now = Date.now();
+    const cached = similarContentCache.get(cacheKey);
+    if (cached && now - cached.timestamp < SIMILAR_CACHE_TTL) {
+      candidates.push(...cached.videos);
+      continue;
+    }
+
+    try {
+      // Extract clean keywords from title (drop punctuation and channel artifacts)
+      const cleanTitle = ref.title
+        .replace(/[|•#\-_:()]/g, ' ')
+        .split(' ')
+        .filter((w) => w.length > 3)
+        .slice(0, 4)
+        .join(' ');
+
+      if (cleanTitle.trim().length >= 4) {
+        const res = await searchVideos(cleanTitle, { type: 'video', duration: 'any' });
+        const filtered = (res.videos || []).filter((v) => v.id !== ref.id);
+        similarContentCache.set(cacheKey, { timestamp: now, videos: filtered });
+        candidates.push(...filtered.slice(0, 6));
+      }
+    } catch {
+      // Ignore transient search error
+    }
+  }
+
+  return candidates;
+}
+
+/**
+ * Discovers videos matching active topic feedback keywords.
+ */
+export async function fetchTopicDiscoveryCandidates(
+  boostedKeywords: Set<string> = new Set()
+): Promise<Video[]> {
+  if (boostedKeywords.size === 0) return [];
+
+  const keywords = Array.from(boostedKeywords).slice(0, 3);
+  const results: Video[] = [];
+
+  for (const kw of keywords) {
+    try {
+      const res = await searchVideos(kw, { type: 'video', duration: 'any' });
+      if (res.videos) {
+        results.push(...res.videos.slice(0, 5));
+      }
+    } catch {
+      // Ignore transient search error
+    }
+  }
+
+  return results;
+}
+
+export interface CandidateSourceDistribution {
+  interestDiscovery: number;
+  topicDiscovery: number;
+  similarContentDiscovery: number;
+  newCreatorDiscovery: number;
+  popularTrendingDiscovery: number;
+  subscriptionCandidates: number;
+  totalCandidates: number;
+  shortsFilteredOut: number;
+  unknownClassifications: number;
+}

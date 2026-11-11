@@ -58,6 +58,43 @@ function formatDurationSeconds(sec: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+function decodeHtmlEntities(str?: string): string {
+  if (!str) return '';
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;|&#x27;|&#039;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&ndash;/g, '–')
+    .replace(/&mdash;/g, '—')
+    .replace(/&hellip;/g, '…')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#(\d+);/g, (_, dec) => {
+      try {
+        return String.fromCodePoint(parseInt(dec, 10));
+      } catch {
+        return '';
+      }
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      try {
+        return String.fromCodePoint(parseInt(hex, 16));
+      } catch {
+        return '';
+      }
+    });
+}
+
+function normalizeThumbnail(url?: string, videoId?: string): string {
+  if (!url || typeof url !== 'string' || !url.trim()) {
+    return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
+  }
+  const trimmed = url.trim();
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  return trimmed;
+}
+
 interface CacheEntry {
   timestamp: number;
   data: {
@@ -165,17 +202,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             videoIds.push(id);
           }
 
+          const thumbCandidate =
+            item.snippet?.thumbnails?.high?.url ||
+            item.snippet?.thumbnails?.medium?.url ||
+            item.snippet?.thumbnails?.default?.url;
+
           return {
             id,
-            title: item.snippet?.title || '',
-            description: item.snippet?.description || '',
-            thumbnailUrl:
-              item.snippet?.thumbnails?.high?.url ||
-              item.snippet?.thumbnails?.medium?.url ||
-              item.snippet?.thumbnails?.default?.url ||
-              `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            title: decodeHtmlEntities(item.snippet?.title || ''),
+            description: decodeHtmlEntities(item.snippet?.description || ''),
+            thumbnailUrl: normalizeThumbnail(thumbCandidate, id),
             channelId: item.snippet?.channelId || id,
-            channelTitle: item.snippet?.channelTitle || item.snippet?.title || '',
+            channelTitle: decodeHtmlEntities(item.snippet?.channelTitle || item.snippet?.title || ''),
             publishedAt: item.snippet?.publishedAt || '',
             contentKind,
             liveBroadcastContent: item.snippet?.liveBroadcastContent as 'live' | 'upcoming' | 'none' | undefined,
@@ -299,9 +337,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
               if (videoId && !parsedResults.some((r) => r.id === videoId)) {
                 parsedResults.push({
                   id: videoId,
-                  title: m.overlayMetadata?.primaryText?.content || 'Short',
+                  title: decodeHtmlEntities(m.overlayMetadata?.primaryText?.content || 'Short'),
                   description: '',
-                  thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+                  thumbnailUrl: normalizeThumbnail(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, videoId),
                   channelId: 'youtube_shorts_creator',
                   channelTitle: 'YouTube Shorts',
                   publishedAt: 'Recently uploaded',
@@ -321,13 +359,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           for (const r of item.reelShelfRenderer.items) {
             const m = r.reelItemRenderer;
             if (m?.videoId && !parsedResults.some((p) => p.id === m.videoId)) {
+              const thumb = m.thumbnail?.thumbnails?.[m.thumbnail.thumbnails.length - 1]?.url;
               parsedResults.push({
                 id: m.videoId,
-                title: m.headline?.simpleText || 'Short',
+                title: decodeHtmlEntities(m.headline?.simpleText || 'Short'),
                 description: '',
-                thumbnailUrl:
-                  m.thumbnail?.thumbnails?.[m.thumbnail.thumbnails.length - 1]?.url ||
-                  `https://i.ytimg.com/vi/${m.videoId}/hqdefault.jpg`,
+                thumbnailUrl: normalizeThumbnail(thumb, m.videoId),
                 channelId: 'youtube_shorts_creator',
                 channelTitle: 'YouTube Shorts',
                 publishedAt: 'Recently uploaded',
@@ -345,10 +382,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         if (item.videoRenderer) {
           const v = item.videoRenderer;
           const { duration, durationSeconds } = parseDurationText(v.lengthText?.simpleText);
+          const rawTitle = v.title?.runs?.[0]?.text || '';
           const isShort =
             (durationSeconds > 0 && durationSeconds <= 60) ||
             Boolean(v.navigationEndpoint?.reelWatchEndpoint) ||
-            (v.title?.runs?.[0]?.text || '').toLowerCase().includes('#shorts');
+            rawTitle.toLowerCase().includes('#shorts');
 
           const isLive = Boolean(v.badges?.some((b: any) => b.metadataBadgeRenderer?.style === 'BADGE_STYLE_TYPE_LIVE_NOW'));
           const isUpcoming = Boolean(v.upcomingEventData);
@@ -366,15 +404,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           if (durationParam === 'medium' && (durationSeconds <= 240 || durationSeconds > 1200)) continue;
           if (durationParam === 'long' && durationSeconds <= 1200) continue;
 
+          const thumb = v.thumbnail?.thumbnails?.[v.thumbnail.thumbnails.length - 1]?.url;
+          const rawDesc = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map((r: any) => r.text).join('') || '';
+
           parsedResults.push({
             id: v.videoId,
-            title: v.title?.runs?.[0]?.text || '',
-            description: v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map((r: any) => r.text).join('') || '',
-            thumbnailUrl:
-              v.thumbnail?.thumbnails?.[v.thumbnail.thumbnails.length - 1]?.url ||
-              `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+            title: decodeHtmlEntities(rawTitle),
+            description: decodeHtmlEntities(rawDesc),
+            thumbnailUrl: normalizeThumbnail(thumb, v.videoId),
             channelId: v.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || 'unknown_channel',
-            channelTitle: v.ownerText?.runs?.[0]?.text || '',
+            channelTitle: decodeHtmlEntities(v.ownerText?.runs?.[0]?.text || ''),
             publishedAt: v.publishedTimeText?.simpleText || 'Recently uploaded',
             duration,
             durationSeconds,
@@ -384,30 +423,28 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           });
         } else if (item.channelRenderer && (typeParam === 'all' || typeParam === 'channel')) {
           const c = item.channelRenderer;
+          const thumb = c.thumbnail?.thumbnails?.[c.thumbnail.thumbnails.length - 1]?.url;
           parsedResults.push({
             id: c.channelId,
-            title: c.title?.simpleText || '',
-            description: c.descriptionSnippet?.runs?.map((r: any) => r.text).join('') || '',
-            thumbnailUrl:
-              c.thumbnail?.thumbnails?.[c.thumbnail.thumbnails.length - 1]?.url ||
-              `https://i.ytimg.com/vi/${c.channelId}/hqdefault.jpg`,
+            title: decodeHtmlEntities(c.title?.simpleText || ''),
+            description: decodeHtmlEntities(c.descriptionSnippet?.runs?.map((r: any) => r.text).join('') || ''),
+            thumbnailUrl: normalizeThumbnail(thumb, c.channelId),
             channelId: c.channelId,
-            channelTitle: c.title?.simpleText || '',
+            channelTitle: decodeHtmlEntities(c.title?.simpleText || ''),
             publishedAt: '',
             viewCount: c.videoCountText?.simpleText || c.subscriberCountText?.simpleText || 'Channel',
             contentKind: 'channel',
           });
         } else if (item.playlistRenderer && (typeParam === 'all' || typeParam === 'playlist')) {
           const p = item.playlistRenderer;
+          const thumb = p.thumbnails?.[0]?.thumbnails?.[0]?.url;
           parsedResults.push({
             id: p.playlistId,
-            title: p.title?.simpleText || '',
+            title: decodeHtmlEntities(p.title?.simpleText || ''),
             description: '',
-            thumbnailUrl:
-              p.thumbnails?.[0]?.thumbnails?.[0]?.url ||
-              `https://i.ytimg.com/vi/${p.playlistId}/hqdefault.jpg`,
+            thumbnailUrl: normalizeThumbnail(thumb, p.playlistId),
             channelId: 'playlist_creator',
-            channelTitle: p.longBylineText?.runs?.[0]?.text || 'YouTube Playlist',
+            channelTitle: decodeHtmlEntities(p.longBylineText?.runs?.[0]?.text || 'YouTube Playlist'),
             publishedAt: '',
             viewCount: `${p.videoCount || ''} videos`,
             contentKind: 'playlist',

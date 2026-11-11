@@ -1,10 +1,16 @@
 const LOCAL_STORAGE_KEY = 'yume_youtube_api_key';
 
 export function getApiKey(): string {
-  // First check LocalStorage for user-provided key
-  const userKey = localStorage.getItem(LOCAL_STORAGE_KEY);
-  if (userKey && userKey.trim().length > 0) {
-    return userKey.trim();
+  // First check LocalStorage for user-provided key if running in a browser context
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const userKey = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (userKey && userKey.trim().length > 0) {
+        return userKey.trim();
+      }
+    } catch {
+      // In restricted sandbox, iframe, or SSR environments
+    }
   }
   
   // Fallback to Vite environment variable
@@ -17,15 +23,25 @@ export function getApiKey(): string {
 }
 
 export function setApiKey(key: string): void {
-  if (key && key.trim().length > 0) {
-    localStorage.setItem(LOCAL_STORAGE_KEY, key.trim());
-  } else {
-    localStorage.removeItem(LOCAL_STORAGE_KEY);
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    if (key && key.trim().length > 0) {
+      localStorage.setItem(LOCAL_STORAGE_KEY, key.trim());
+    } else {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage write errors
   }
 }
 
 export function clearApiKey(): void {
-  localStorage.removeItem(LOCAL_STORAGE_KEY);
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(LOCAL_STORAGE_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
 }
 
 export function hasApiKey(): boolean {

@@ -22,6 +22,7 @@ import {
 } from '../../api/youtubeAuthenticated';
 import { Screen, Video, YouTubeSubscription } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import { isVerifiedShort } from '../../engine/contentClassifier';
 
 interface SubscriptionsScreenProps {
   onSelectScreen: (screen: Screen) => void;
@@ -182,26 +183,25 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
   const rawVideos = selectedChannelId ? channelVideos : feedVideos;
   const activeChannel = subscriptions.find((s) => s.channelId === selectedChannelId);
 
+  // Strictly sort all subscription uploads reverse-chronologically
+  const sortedRawVideos = useMemo(() => {
+    return [...rawVideos].sort((a, b) => {
+      const timeA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+      const timeB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+      return timeB - timeA;
+    });
+  }, [rawVideos]);
+
   // Content type filter: 'videos' (regular long-form) vs 'shorts' (vertical Shorts)
   const [contentFilter, setContentFilter] = useState<'videos' | 'shorts'>('videos');
 
   const regularVideos = useMemo(() => {
-    return rawVideos.filter((v) => {
-      if (v.contentKind === 'short') return false;
-      if (v.title && v.title.toLowerCase().includes('#shorts')) return false;
-      if (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) return false;
-      return true;
-    });
-  }, [rawVideos]);
+    return sortedRawVideos.filter((v) => !isVerifiedShort(v));
+  }, [sortedRawVideos]);
 
   const shortsVideos = useMemo(() => {
-    return rawVideos.filter((v) => {
-      if (v.contentKind === 'short') return true;
-      if (v.title && v.title.toLowerCase().includes('#shorts')) return true;
-      if (typeof v.durationSeconds === 'number' && v.durationSeconds > 0 && v.durationSeconds <= 60) return true;
-      return false;
-    });
-  }, [rawVideos]);
+    return sortedRawVideos.filter((v) => isVerifiedShort(v));
+  }, [sortedRawVideos]);
 
   const activeVideos = contentFilter === 'videos' ? regularVideos : shortsVideos;
 

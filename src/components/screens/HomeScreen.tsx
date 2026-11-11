@@ -25,6 +25,7 @@ import { usePlayer } from '../../context/PlayerContext';
 import { fetchVideosByCategory } from '../../api/youtube';
 import { Video, Category } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import { isEligibleHomeFeedVideo } from '../../engine/contentClassifier';
 
 interface HomeScreenProps {
   onShowToast: (message: string) => void;
@@ -73,10 +74,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
 
       try {
         const result = await fetchVideosByCategory(category, pageToken);
+        const eligibleVideos = (result.videos || []).filter(isEligibleHomeFeedVideo);
         if (pageToken) {
-          setCategoryVideos((prev) => [...prev, ...result.videos]);
+          setCategoryVideos((prev) => [...prev, ...eligibleVideos]);
         } else {
-          setCategoryVideos(result.videos);
+          setCategoryVideos(eligibleVideos);
         }
         setCategoryNextPage(result.nextPageToken);
       } catch (err: any) {
@@ -604,6 +606,43 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                   </div>
                 </div>
               </div>
+
+              {/* Candidate Stream & Shorts Classification Distribution */}
+              {feed?.distribution && (
+                <div className="space-y-2">
+                  <span className="text-[#F2F2F2] font-medium text-xs">Discovery Candidate Stream Distribution</span>
+                  <div className="space-y-1.5 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px]">
+                    <div className="flex justify-between items-center">
+                      <span>Interest-Based Discovery:</span>
+                      <span className="font-mono text-[#F2F2F2]">{feed.distribution.interestDiscoveryCount} candidates</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Topic Feedback Discovery:</span>
+                      <span className="font-mono text-[#F2F2F2]">{feed.distribution.topicDiscoveryCount} candidates</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Similar-Content Discovery:</span>
+                      <span className="font-mono text-[#F2F2F2]">{feed.distribution.similarContentDiscoveryCount} candidates</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>New Creator Discovery:</span>
+                      <span className="font-mono text-[#F2F2F2]">{feed.distribution.newCreatorDiscoveryCount} candidates</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Popular / Trending Discovery:</span>
+                      <span className="font-mono text-[#F2F2F2]">{feed.distribution.popularTrendingDiscoveryCount} candidates</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Subscription Candidates (Supplementary):</span>
+                      <span className="font-mono text-[#FF5F1F]">{feed.distribution.subscriptionCandidatesCount} candidates</span>
+                    </div>
+                    <div className="pt-2 border-t border-[#333333] flex justify-between items-center text-[10px]">
+                      <span className="text-[#A0A0A0]">Shorts Excluded from Home:</span>
+                      <span className="font-mono font-bold text-amber-500">{feed.distribution.shortsFilteredOutCount} detected & blocked</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Feedback State & Negative Signal Filters */}
               <div className="space-y-2">
