@@ -1,9 +1,16 @@
 import { Video, WatchHistoryItem, Category } from '../types';
-import { RecommendationSections, UserInterestProfile, VideoProvenance } from './types';
+import {
+  RecommendationSections,
+  UserInterestProfile,
+  VideoProvenance,
+  PipelineStageMetrics,
+} from './types';
 import { filterAndDeduplicate } from './dedup';
 import { rankVideos } from './scorer';
 import { isEligibleHomeFeedVideo, classifyVideo } from './contentClassifier';
 import { computeAggregateBehaviouralMetrics, loadBehaviouralEvents } from './telemetry';
+import { calculateCategoryEntropy } from './analytics';
+import { inferCategoryFromText } from './interestProfiler';
 import {
   gatherCategoryPools,
   fetchSubscribedUploads,
@@ -115,8 +122,16 @@ export async function generateRecommendationFeed(
     subscribedUploads.filter((v) => v.channelId && profile.subscribedChannelIds.has(v.channelId))
   );
 
-  // 4. Balanced Candidate Pool Assembly for SECTION 1: For You
-  // Target distribution: 35% interest, 20% topic, 15% similar, 10% new creator, 10% trending, 10% subscription
+  // 4. Multi-Stage Retrieval, Scoring & Re-ranking for SECTION 1: For You
+  const rawRetrievedCount =
+    interestCandidates.length +
+    topicCandidates.length +
+    similarCandidates.length +
+    newCreatorCandidates.length +
+    trendingCandidates.length +
+    verifiedSubscribedUploads.length;
+
+  // Target candidate assembly across 6 balanced discovery streams
   const forYouCandidates: Video[] = [
     ...interestCandidates.slice(0, 25),
     ...topicCandidates.slice(0, 15),
@@ -132,18 +147,111 @@ export async function generateRecommendationFeed(
     forYouCandidates.push(...interestCandidates);
   }
 
-  // Score candidate pool based on multi-factor interest profile
-  // Subscribed channels receive exact subscription boost (+35) without dominating candidate pool
-  const scoredForYou = rankVideos(forYouCandidates, profile);
-
-  // Filter and deduplicate with creator diversity limit (max 2 per creator)
-  const { videos: forYouVideos } = filterAndDeduplicate(
-    scoredForYou.map((s) => s.video),
-    {
-      maxPerChannel: 2,
-      seenIds,
-    }
+  // Stage 2: Hard Filtering (exclusion of marked not-interested, hidden channels, and watched items)
+  const filteredCandidates = forYouCandidates.filter(
+    (v) =>
+      !profile.notInterestedVideoIds.has(v.id) &&
+      (!v.channelId || !profile.hiddenChannelIds.has(v.channelId))
   );
+
+  // Stage 3: Multi-Factor Scoring (content vector similarity, creator affinity, recency, evergreen)
+  const scoredForYou = rankVideos(filteredCandidates, profile);
+
+  // Stage 4: Multi-Factor Re-Ranking & Epsilon-Greedy Exploration Injection
+  // Target: 10 videos (8 exploitation, 2 serendipitous exploration)
+  const exploitationPool: typeof scoredForYou = [];
+  const explorationPool: typeof scoredForYou = [];
+  const topUserCategories = new Set(topCategories);
+
+  for (const s of scoredForYou) {
+    const cat = inferCategoryFromText(`${s.video.title} ${s.video.description || ''}`);
+    const isNovelCategory = cat && cat !== 'All'
+      ? !topUserCategories.has(cat) || (profile.categoryWeights[cat] || 1.0) <= 1.2
+      : false;
+    const isNewCreatorCandidate = newCreatorCandidates.some((nc) => nc.id === s.video.id);
+
+    if (isNovelCategory || isNewCreatorCandidate) {
+      explorationPool.push(s);
+    } else {
+      exploitationPool.push(s);
+    }
+  }
+
+  const channelCountMap = new Map<string, number>();
+  const selectedForYou: typeof scoredForYou = [];
+
+  // Pick up to 8 exploitation videos
+  for (const s of exploitationPool) {
+    if (selectedForYou.length >= 8) break;
+    const ch = s.video.channelId || 'unknown';
+    const currentCount = channelCountMap.get(ch) || 0;
+    if (currentCount < 2 && !seenIds.has(s.video.id)) {
+      selectedForYou.push(s);
+      channelCountMap.set(ch, currentCount + 1);
+      seenIds.add(s.video.id);
+    }
+  }
+
+  // Pick up to 2 exploration videos (epsilon-greedy ~20%)
+  let explorationCount = 0;
+  for (const s of explorationPool) {
+    if (selectedForYou.length >= 10 || explorationCount >= 2) break;
+    const ch = s.video.channelId || 'unknown';
+    const currentCount = channelCountMap.get(ch) || 0;
+    if (currentCount < 1 && !seenIds.has(s.video.id)) {
+      s.isExploration = true;
+      s.reasons.push('Serendipitous discovery (exploration)');
+      selectedForYou.push(s);
+      channelCountMap.set(ch, currentCount + 1);
+      seenIds.add(s.video.id);
+      explorationCount++;
+    }
+  }
+
+  // If still under 10, backfill from remaining scored videos
+  if (selectedForYou.length < 10) {
+    for (const s of scoredForYou) {
+      if (selectedForYou.length >= 10) break;
+      const ch = s.video.channelId || 'unknown';
+      const currentCount = channelCountMap.get(ch) || 0;
+      if (currentCount < 2 && !seenIds.has(s.video.id)) {
+        selectedForYou.push(s);
+        channelCountMap.set(ch, currentCount + 1);
+        seenIds.add(s.video.id);
+      }
+    }
+  }
+
+  // Measure Shannon Category Diversity Entropy H(X)
+  let forYouVideos = selectedForYou.map((s) => s.video);
+  let { entropy: shelfEntropy } = calculateCategoryEntropy(forYouVideos);
+
+  // If shelf entropy < 1.8 bits (filter bubble risk), perform an entropy-raising swap
+  if (shelfEntropy < 1.8 && scoredForYou.length > selectedForYou.length) {
+    const presentCats = new Set(
+      forYouVideos.map((v) => inferCategoryFromText(`${v.title} ${v.description || ''}`) || 'General')
+    );
+    const diversityAlternative = scoredForYou.find(
+      (s) =>
+        !seenIds.has(s.video.id) &&
+        !presentCats.has(inferCategoryFromText(`${s.video.title} ${s.video.description || ''}`) || 'General') &&
+        (channelCountMap.get(s.video.channelId || '') || 0) < 1
+    );
+
+    if (diversityAlternative && selectedForYou.length >= 3) {
+      const removed = selectedForYou.pop()!;
+      seenIds.delete(removed.video.id);
+
+      diversityAlternative.isExploration = true;
+      diversityAlternative.reasons.push('Category diversity re-balance (entropy optimization)');
+      selectedForYou.push(diversityAlternative);
+      seenIds.add(diversityAlternative.video.id);
+
+      forYouVideos = selectedForYou.map((s) => s.video);
+      shelfEntropy = calculateCategoryEntropy(forYouVideos).entropy;
+      explorationCount++;
+    }
+  }
 
   // 5. SECTION 2: From Your Subscriptions
   // Allocate remaining uploads from strictly verified subscribed creators
@@ -228,6 +336,9 @@ export async function generateRecommendationFeed(
       channelAffinityBoost: s.channelAffinityBoost,
       categoryAffinityBoost: s.categoryAffinityBoost,
       sessionBoost: s.sessionBoost,
+      contentSimilarityBoost: s.contentSimilarityBoost,
+      evergreenBoost: s.evergreenBoost,
+      isExploration: s.isExploration,
       reasons: s.reasons.length > 0 ? s.reasons : ['Editorial baseline affinity'],
     };
   }
@@ -290,6 +401,16 @@ export async function generateRecommendationFeed(
     }
   }
 
+  const pipelineMetrics: PipelineStageMetrics = {
+    retrievedCandidates: rawRetrievedCount,
+    filteredCandidates: filteredCandidates.length,
+    scoredCandidates: scoredForYou.length,
+    rerankedCandidates: forYouVideos.length,
+    explorationCandidatesCount: explorationCount,
+    shelfEntropy,
+    explorationRatio: Math.round((explorationCount / (forYouVideos.length || 1)) * 100) / 100,
+  };
+
   const distributionDiagnostics = {
     interestDiscoveryCount: interestCandidates.length,
     topicDiscoveryCount: topicCandidates.length,
@@ -300,6 +421,7 @@ export async function generateRecommendationFeed(
     totalCandidatesCount: forYouCandidates.length,
     shortsFilteredOutCount: shortsFilteredOut,
     unknownClassificationsCount: unknownClassifications,
+    pipelineMetrics,
   };
 
   const behaviouralMetrics = computeAggregateBehaviouralMetrics(

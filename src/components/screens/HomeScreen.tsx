@@ -715,6 +715,67 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                 </div>
               )}
 
+              {/* Multi-Stage Throughput Pipeline & Diversity Guardrails */}
+              {feed?.distribution?.pipelineMetrics && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
+                      Multi-Stage Recommendation Pipeline & Diversity
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] space-y-2 text-[11px]">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-center">
+                      <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                        <div className="text-[10px] text-[#A0A0A0]">1. Retrieved</div>
+                        <div className="text-sm font-semibold text-[#F2F2F2]">
+                          {feed.distribution.pipelineMetrics.retrievedCandidates}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                        <div className="text-[10px] text-[#A0A0A0]">2. Filtered</div>
+                        <div className="text-sm font-semibold text-[#F2F2F2]">
+                          {feed.distribution.pipelineMetrics.filteredCandidates}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                        <div className="text-[10px] text-[#A0A0A0]">3. Scored</div>
+                        <div className="text-sm font-semibold text-[#F2F2F2]">
+                          {feed.distribution.pipelineMetrics.scoredCandidates}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                        <div className="text-[10px] text-[#A0A0A0]">4. Re-Ranked</div>
+                        <div className="text-sm font-semibold text-[#FF5F1F]">
+                          {feed.distribution.pipelineMetrics.rerankedCandidates}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-[#333333] space-y-1.5 text-[11px]">
+                      <div className="flex justify-between items-center">
+                        <span>Exploration vs. Exploitation Balance:</span>
+                        <span className="font-mono text-[#F2F2F2]">
+                          {Math.round((1 - feed.distribution.pipelineMetrics.explorationRatio) * 100)}% Exploitation /{' '}
+                          <span className="text-[#FF5F1F]">
+                            {Math.round(feed.distribution.pipelineMetrics.explorationRatio * 100)}% Exploration
+                          </span>
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span>Shannon Category Diversity Entropy H(X):</span>
+                        <span className="font-mono text-emerald-400 font-semibold">
+                          {feed.distribution.pipelineMetrics.shelfEntropy} bits{' '}
+                          <span className="text-[10px] text-[#A0A0A0] font-normal">
+                            ({feed.distribution.pipelineMetrics.shelfEntropy >= 1.8 ? 'Optimal Variety' : 'Concentrated'})
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Feedback State & Negative Signal Filters */}
               <div className="space-y-2">
                 <span className="text-[#F2F2F2] font-medium text-xs">User Feedback Adjustments</span>
@@ -981,15 +1042,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                         >
                           <div className="flex items-start justify-between gap-2">
                             <span className="font-semibold text-[#F2F2F2] line-clamp-1">{v.title}</span>
-                            <span
-                              className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${
-                                isSub
-                                  ? 'bg-[#FF5F1F]/20 text-[#FF5F1F] border border-[#FF5F1F]/30'
-                                  : 'bg-[#333333] text-[#A0A0A0]'
-                              }`}
-                            >
-                              {isSub ? 'Subscribed (+35)' : 'Unsubscribed (+0)'}
-                            </span>
+                            <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                              {prov?.isExploration && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-mono font-medium bg-purple-500/15 text-purple-400 border border-purple-500/30">
+                                  Exploration
+                                </span>
+                              )}
+                              {prov?.contentSimilarityBoost && prov.contentSimilarityBoost > 0 ? (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-mono font-medium bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+                                  Semantic (+{prov.contentSimilarityBoost})
+                                </span>
+                              ) : null}
+                              {prov?.evergreenBoost && prov.evergreenBoost > 0 ? (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-mono font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                                  Evergreen (+{prov.evergreenBoost})
+                                </span>
+                              ) : null}
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${
+                                  isSub
+                                    ? 'bg-[#FF5F1F]/20 text-[#FF5F1F] border border-[#FF5F1F]/30'
+                                    : 'bg-[#333333] text-[#A0A0A0]'
+                                }`}
+                              >
+                                {isSub ? 'Subscribed (+35)' : 'Unsubscribed (+0)'}
+                              </span>
+                            </div>
                           </div>
                           <div className="flex items-center justify-between text-[10px] text-[#A0A0A0] font-mono">
                             <span>Creator: {v.channelTitle}</span>

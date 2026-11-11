@@ -140,12 +140,19 @@ export function buildUserProfile(params: {
   let completedVideoIds = new Set<string>();
   let abandonedVideoIds = new Set<string>();
   let replayedVideoIds = new Set<string>();
+  const abandonedTimestamps: Record<string, number> = {};
 
   if (combinedEvents.length > 0) {
     const telemetryAffinities = computeTelemetryAffinities(combinedEvents, now);
     completedVideoIds = telemetryAffinities.completedVideoIds;
     abandonedVideoIds = telemetryAffinities.skippedVideoIds;
     replayedVideoIds = telemetryAffinities.replayedVideoIds;
+
+    for (const ev of combinedEvents) {
+      if ((ev.eventType === 'skip' || ev.eventType === 'VIDEO_ABANDONED') && ev.videoId) {
+        abandonedTimestamps[ev.videoId] = Math.max(abandonedTimestamps[ev.videoId] || 0, ev.timestamp || now);
+      }
+    }
 
     for (const [chId, adj] of Object.entries(telemetryAffinities.channelAdjustments)) {
       channelAffinity[chId] = Math.max(0, (channelAffinity[chId] || 0) + adj);
@@ -154,6 +161,12 @@ export function buildUserProfile(params: {
       categoryScores[cat] = Math.max(0.2, (categoryScores[cat] || 1.0) + adj);
     }
   }
+
+  // Reference videos for content vector similarity
+  const referenceVideos: Video[] = [
+    ...savedVideos.slice(0, 10),
+    ...history.slice(0, 10),
+  ].filter(Boolean);
 
   // Session intelligence analysis for current session
   const sessionSummary = analyzeSession(effectiveBehavioural);
@@ -174,6 +187,8 @@ export function buildUserProfile(params: {
     shortTermChannelAffinity: sessionSummary.shortTermChannelAffinities,
     shortTermCategoryAffinity: sessionSummary.shortTermCategoryAffinities,
     sessionSummary,
+    referenceVideos,
+    abandonedTimestamps,
     lastUpdated: Date.now(),
   };
 }

@@ -1,6 +1,7 @@
 import { ScoredVideo, UserInterestProfile } from './types';
 import { Video } from '../types';
 import { inferCategoryFromText } from './interestProfiler';
+import { computeCandidateSimilarity } from './contentSimilarity';
 
 export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVideo {
   const reasons: string[] = [];
@@ -82,6 +83,18 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     }
   }
 
+  // 5b. Content Vector Similarity (TF-IDF / Term Frequency)
+  let contentSimilarityBoost = 0;
+  if (profile.referenceVideos && profile.referenceVideos.length > 0) {
+    const sim = computeCandidateSimilarity(video, profile.referenceVideos);
+    if (sim.similarity >= 0.25) {
+      contentSimilarityBoost = Math.min(20, Math.round(sim.similarity * 25));
+      score += contentSimilarityBoost;
+      const termsPreview = sim.matchedTokens.slice(0, 3).join(', ');
+      reasons.push(`Topically aligned with your library (${termsPreview})`);
+    }
+  }
+
   // 6. Session Intelligence & Short-Term Adaptation
   let sessionBoost = 0;
   if (video.channelId && profile.shortTermChannelAffinity?.[video.channelId]) {
@@ -99,13 +112,18 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     score += sessionBoost;
   }
 
-  // 7. Negative Engagement Penalties (abandoned or skipped early)
+  // 7. Negative Engagement Penalties with 7-Day Exponential Half-Life Damping
   if (video.id && profile.abandonedVideoIds?.has(video.id)) {
-    score -= 25;
+    const ageMs = Date.now() - (profile.abandonedTimestamps?.[video.id] || Date.now());
+    const days = Math.max(0, ageMs / (1000 * 60 * 60 * 24));
+    const decay = Math.pow(0.5, days / 7);
+    const penalty = Math.max(5, Math.round(25 * decay));
+    score -= penalty;
     reasons.push('Skipped or abandoned earlier');
   }
 
-  // 8. Recency Boost
+  // 8. Recency & Evergreen Preservation Balance
+  let evergreenBoost = 0;
   if (video.publishedAt) {
     try {
       const pubTime = new Date(video.publishedAt).getTime();
@@ -118,6 +136,14 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
         reasons.push('Published this week');
       } else if (ageHours < 24 * 30) {
         score += 6;
+      } else if (ageHours >= 24 * 30) {
+        // Evergreen Preservation: Prevent recency bias from starving timeless cultural/scientific essays
+        const isEvergreenGenre = ['Philosophy', 'Documentary', 'Architecture', 'Design', 'Cinema'].includes(detectedCategory || '');
+        if (isEvergreenGenre) {
+          evergreenBoost = 10;
+          score += evergreenBoost;
+          reasons.push('Timeless essay (evergreen)');
+        }
       }
     } catch {
       // Ignore date parsing failure
@@ -147,6 +173,8 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     channelAffinityBoost,
     categoryAffinityBoost,
     sessionBoost,
+    contentSimilarityBoost,
+    evergreenBoost,
     reasons,
   };
 }

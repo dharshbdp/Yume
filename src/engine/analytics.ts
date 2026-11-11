@@ -1,4 +1,6 @@
 import { loadTelemetryEvents, TelemetryEvent } from './telemetry';
+import { inferCategoryFromText } from './interestProfiler';
+import { Video } from '../types';
 
 export interface QuotaStatus {
   date: string;
@@ -108,6 +110,40 @@ export function calculateDiversityEntropy(videos: { channelId?: string }[]): {
     entropy: Math.round(entropy * 100) / 100,
     uniqueChannels,
     totalVideos: total,
+  };
+}
+
+/**
+ * Calculates Shannon Category Diversity Entropy across recommendation candidates:
+ * H(X) = - sum(p_i * log2(p_i))
+ * Measures how well balanced the candidate set is across intellectual disciplines.
+ */
+export function calculateCategoryEntropy(videos: Video[]): {
+  entropy: number;
+  categoryDistribution: Record<string, number>;
+} {
+  const total = videos.length;
+  if (total === 0) {
+    return { entropy: 0, categoryDistribution: {} };
+  }
+
+  const freq: Record<string, number> = {};
+  for (const v of videos) {
+    const cat = inferCategoryFromText(`${v.title} ${v.description || ''}`) || 'General';
+    freq[cat] = (freq[cat] || 0) + 1;
+  }
+
+  let entropy = 0;
+  for (const count of Object.values(freq)) {
+    const p = count / total;
+    if (p > 0) {
+      entropy -= p * Math.log2(p);
+    }
+  }
+
+  return {
+    entropy: Math.round(entropy * 100) / 100,
+    categoryDistribution: freq,
   };
 }
 

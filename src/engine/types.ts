@@ -17,6 +17,8 @@ export interface UserInterestProfile {
   shortTermChannelAffinity: Record<string, number>;
   shortTermCategoryAffinity: Record<string, number>;
   sessionSummary?: SessionInterestSummary;
+  referenceVideos?: Video[];
+  abandonedTimestamps?: Record<string, number>;
   lastUpdated: number;
 }
 
@@ -35,6 +37,9 @@ export interface ScoredVideo {
   channelAffinityBoost: number;
   categoryAffinityBoost: number;
   sessionBoost?: number;
+  contentSimilarityBoost?: number;
+  evergreenBoost?: number;
+  isExploration?: boolean;
   reasons: string[];
 }
 
@@ -46,7 +51,20 @@ export interface VideoProvenance {
   channelAffinityBoost: number;
   categoryAffinityBoost: number;
   sessionBoost?: number;
+  contentSimilarityBoost?: number;
+  evergreenBoost?: number;
+  isExploration?: boolean;
   reasons: string[];
+}
+
+export interface PipelineStageMetrics {
+  retrievedCandidates: number;
+  filteredCandidates: number;
+  scoredCandidates: number;
+  rerankedCandidates: number;
+  explorationCandidatesCount: number;
+  shelfEntropy: number;
+  explorationRatio: number;
 }
 
 export interface CandidateDistributionDiagnostics {
@@ -59,6 +77,7 @@ export interface CandidateDistributionDiagnostics {
   totalCandidatesCount: number;
   shortsFilteredOutCount: number;
   unknownClassificationsCount: number;
+  pipelineMetrics?: PipelineStageMetrics;
 }
 
 export interface RecommendationSections {
