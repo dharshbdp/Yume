@@ -44,9 +44,21 @@ export type BehaviouralEventInput = Omit<BehaviouralEvent, 'eventId' | 'timestam
   timestamp?: number;
 };
 
+export interface EventSyncStatus {
+  accountId: string;
+  totalEvents: number;
+  syncedEvents: number;
+  pendingEvents: number;
+  failedEvents: number;
+  lastSyncTimestamp: number | null;
+}
+
 const BEHAVIOURAL_STORAGE_PREFIX = 'yume_behavioural_events_';
+const PENDING_SYNC_PREFIX = 'yume_pending_sync_events_';
+const SYNC_STATUS_PREFIX = 'yume_sync_status_';
 const LEGACY_TELEMETRY_PREFIX = 'yume_telemetry_';
-const MAX_BUFFERED_EVENTS = 500;
+const MAX_BUFFERED_EVENTS = 1000;
+const MAX_RETENTION_DAYS = 30;
 
 // In-memory fallback session ID for SSR or test environments
 let inMemorySessionId: string | null = null;
@@ -93,6 +105,25 @@ export function getBehaviouralStorageKey(accountId?: string | null): string {
   return `${BEHAVIOURAL_STORAGE_PREFIX}${sanitized}`;
 }
 
+export function getPendingSyncStorageKey(accountId?: string | null): string {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  return `${PENDING_SYNC_PREFIX}${sanitized}`;
+}
+
+export function getSyncStatusStorageKey(accountId?: string | null): string {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  return `${SYNC_STATUS_PREFIX}${sanitized}`;
+}
+
+/**
+ * Validates event timestamp: Must be numeric, positive, and not skewed > 2 minutes into the future.
+ */
+export function isValidEventTimestamp(timestamp: number): boolean {
+  if (typeof timestamp !== 'number' || isNaN(timestamp)) return false;
+  const now = Date.now();
+  return timestamp >= 1577836800000 && timestamp <= now + 120000;
+}
+
 // In-memory deduplication and throttle cache
 interface ThrottleRecord {
   lastTimestamp: number;
@@ -102,10 +133,6 @@ const recentEventThrottles = new Map<string, ThrottleRecord>();
 
 /**
  * Checks whether an incoming event is a redundant duplicate or high-frequency spam.
- * Prevents:
- * 1. Duplicate impressions within 5 seconds for the same video & shelf.
- * 2. Repeated progress events within 5 seconds or < 10% progress increment.
- * 3. Duplicate click/pause events within 1 second.
  */
 export function isRedundantEvent(
   eventType: BehaviouralEventType,
@@ -150,6 +177,62 @@ export function isRedundantEvent(
 }
 
 /**
+ * Prunes events older than retention period (default 30 days) to prevent unbounded local storage growth.
+ */
+export function pruneExpiredEvents(
+  events: BehaviouralEvent[],
+  retentionDays: number = MAX_RETENTION_DAYS
+): { active: BehaviouralEvent[]; prunedCount: number } {
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  const filtered: BehaviouralEvent[] = [];
+  let prunedCount = 0;
+
+  for (const e of events) {
+    if (e.timestamp >= cutoff) {
+      filtered.push(e);
+    } else {
+      prunedCount += 1;
+    }
+  }
+
+  const bounded = filtered.slice(-MAX_BUFFERED_EVENTS);
+  const extraPruned = filtered.length - bounded.length;
+
+  return { active: bounded, prunedCount: prunedCount + extraPruned };
+}
+
+/**
+ * Deterministically merges two event sets, deduplicating by eventId and resolving conflicts.
+ */
+export function mergeEventSets(
+  primary: BehaviouralEvent[],
+  incoming: BehaviouralEvent[]
+): BehaviouralEvent[] {
+  const map = new Map<string, BehaviouralEvent>();
+
+  for (const e of primary) {
+    if (e.eventId) map.set(e.eventId, e);
+  }
+
+  for (const e of incoming) {
+    if (!e.eventId) continue;
+    if (!map.has(e.eventId)) {
+      map.set(e.eventId, e);
+    } else {
+      // Conflict resolution: prefer event with higher playback completion or latest timestamp
+      const existing = map.get(e.eventId)!;
+      const existingPct = existing.playbackPercentage || 0;
+      const incomingPct = e.playbackPercentage || 0;
+      if (incomingPct > existingPct || (incomingPct === existingPct && e.timestamp > existing.timestamp)) {
+        map.set(e.eventId, e);
+      }
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => a.timestamp - b.timestamp);
+}
+
+/**
  * Loads all behavioural events for an account.
  * Automatically migrates legacy telemetry records if present.
  */
@@ -163,7 +246,9 @@ export function loadBehaviouralEvents(accountId?: string | null): BehaviouralEve
     const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((e) => isValidEventTimestamp(e.timestamp));
+      }
     }
 
     // Fallback: Check and migrate legacy telemetry events
@@ -212,7 +297,9 @@ export function saveBehaviouralEvents(
 
   try {
     const key = getBehaviouralStorageKey(accountId);
-    const bounded = events.slice(-MAX_BUFFERED_EVENTS);
+    const valid = events.filter((e) => isValidEventTimestamp(e.timestamp));
+    const { active } = pruneExpiredEvents(valid);
+    const bounded = active.slice(-MAX_BUFFERED_EVENTS);
     localStorage.setItem(key, JSON.stringify(bounded));
   } catch (err) {
     console.warn('[BehaviouralEvents] Failed to persist events:', err);
@@ -220,7 +307,158 @@ export function saveBehaviouralEvents(
 }
 
 /**
- * Records a unified behavioural event with account isolation and spam throttling.
+ * Loads pending events awaiting synchronization to the backend.
+ */
+export function loadPendingSyncEvents(accountId?: string | null): BehaviouralEvent[] {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return [];
+  }
+  try {
+    const key = getPendingSyncStorageKey(accountId);
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePendingSyncEvents(
+  accountId: string | null | undefined,
+  events: BehaviouralEvent[]
+): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    const key = getPendingSyncStorageKey(accountId);
+    localStorage.setItem(key, JSON.stringify(events));
+  } catch (err) {
+    console.warn('[BehaviouralEvents] Failed to persist pending sync queue:', err);
+  }
+}
+
+export function clearPendingSyncEvents(accountId?: string | null): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    const key = getPendingSyncStorageKey(accountId);
+    localStorage.removeItem(key);
+  } catch (err) {
+    console.warn('[BehaviouralEvents] Failed to clear pending sync queue:', err);
+  }
+}
+
+export function enqueuePendingEvent(
+  accountId: string | null | undefined,
+  event: BehaviouralEvent
+): void {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  if (sanitized === 'guest') return; // Guest activity is strictly local
+
+  const existing = loadPendingSyncEvents(sanitized);
+  existing.push(event);
+  savePendingSyncEvents(sanitized, existing);
+}
+
+export function markEventsSynced(
+  accountId: string | null | undefined,
+  syncedEventIds: string[]
+): void {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  const existing = loadPendingSyncEvents(sanitized);
+  const idSet = new Set(syncedEventIds);
+  const remaining = existing.filter((e) => !idSet.has(e.eventId));
+  savePendingSyncEvents(sanitized, remaining);
+
+  // Update sync status
+  const currentStatus = getEventSyncStatus(sanitized);
+  updateEventSyncStatus(sanitized, {
+    syncedEvents: currentStatus.syncedEvents + syncedEventIds.length,
+    pendingEvents: remaining.length,
+    lastSyncTimestamp: Date.now(),
+  });
+}
+
+export function getEventSyncStatus(accountId?: string | null): EventSyncStatus {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return {
+      accountId: sanitized,
+      totalEvents: 0,
+      syncedEvents: 0,
+      pendingEvents: 0,
+      failedEvents: 0,
+      lastSyncTimestamp: null,
+    };
+  }
+
+  try {
+    const key = getSyncStatusStorageKey(sanitized);
+    const raw = localStorage.getItem(key);
+    const total = loadBehaviouralEvents(sanitized).length;
+    const pending = loadPendingSyncEvents(sanitized).length;
+
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        accountId: sanitized,
+        totalEvents: total,
+        syncedEvents: typeof parsed.syncedEvents === 'number' ? parsed.syncedEvents : Math.max(0, total - pending),
+        pendingEvents: pending,
+        failedEvents: parsed.failedEvents || 0,
+        lastSyncTimestamp: parsed.lastSyncTimestamp || null,
+      };
+    }
+
+    return {
+      accountId: sanitized,
+      totalEvents: total,
+      syncedEvents: Math.max(0, total - pending),
+      pendingEvents: pending,
+      failedEvents: 0,
+      lastSyncTimestamp: null,
+    };
+  } catch {
+    return {
+      accountId: sanitized,
+      totalEvents: 0,
+      syncedEvents: 0,
+      pendingEvents: 0,
+      failedEvents: 0,
+      lastSyncTimestamp: null,
+    };
+  }
+}
+
+export function updateEventSyncStatus(
+  accountId: string | null | undefined,
+  updates: Partial<EventSyncStatus>
+): EventSyncStatus {
+  const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+  const current = getEventSyncStatus(sanitized);
+  const next: EventSyncStatus = {
+    ...current,
+    ...updates,
+    accountId: sanitized,
+  };
+
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const key = getSyncStatusStorageKey(sanitized);
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }
+
+  return next;
+}
+
+/**
+ * Records a unified behavioural event with account isolation, timestamp validation, and offline queueing.
  */
 export function recordBehaviouralEvent(
   accountId: string | null | undefined,
@@ -229,6 +467,12 @@ export function recordBehaviouralEvent(
   const sanitizedAccount = accountId && accountId.trim() ? accountId.trim() : 'guest';
   const effectiveSessionId = eventInput.sessionId || getActiveSessionId();
   const effectiveTimestamp = eventInput.timestamp || Date.now();
+
+  // Validate timestamp integrity
+  if (!isValidEventTimestamp(effectiveTimestamp)) {
+    console.warn('[BehaviouralEvents] Discarded event with invalid/skewed timestamp:', effectiveTimestamp);
+    return null;
+  }
 
   // Deduplicate and throttle
   if (
@@ -254,6 +498,11 @@ export function recordBehaviouralEvent(
   existing.push(event);
   saveBehaviouralEvents(sanitizedAccount, existing);
 
+  // Queue for cloud sync if authenticated user
+  if (sanitizedAccount !== 'guest') {
+    enqueuePendingEvent(sanitizedAccount, event);
+  }
+
   return event;
 }
 
@@ -262,8 +511,10 @@ export function clearBehaviouralEvents(accountId?: string | null): void {
     return;
   }
   try {
-    const key = getBehaviouralStorageKey(accountId);
-    localStorage.removeItem(key);
+    const sanitized = accountId && accountId.trim() ? accountId.trim() : 'guest';
+    localStorage.removeItem(getBehaviouralStorageKey(sanitized));
+    localStorage.removeItem(getPendingSyncStorageKey(sanitized));
+    localStorage.removeItem(getSyncStatusStorageKey(sanitized));
   } catch (err) {
     console.warn('[BehaviouralEvents] Failed to clear events:', err);
   }
@@ -292,4 +543,3 @@ export function mapLegacyEventType(legacyType: string): BehaviouralEventType {
       return 'VIDEO_PROGRESS';
   }
 }
-

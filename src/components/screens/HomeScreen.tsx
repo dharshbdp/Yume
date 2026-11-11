@@ -13,6 +13,11 @@ import {
   Activity,
   X,
   ShieldCheck,
+  Cloud,
+  CloudUpload,
+  TrendingUp,
+  TrendingDown,
+  Users,
 } from 'lucide-react';
 import { CategoryPills } from '../common/CategoryPills';
 import { VideoCard } from '../common/VideoCard';
@@ -27,6 +32,16 @@ import { Video, Category } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 import { isEligibleHomeFeedVideo } from '../../engine/contentClassifier';
 import { recordBehaviouralEvent } from '../../engine/telemetry';
+import {
+  getEventSyncStatus,
+  loadBehaviouralEvents,
+  EventSyncStatus,
+} from '../../engine/behaviouralEvents';
+import {
+  aggregateBehaviouralProfile,
+  AggregatedBehaviouralProfile,
+} from '../../engine/behaviouralAggregator';
+import { syncPendingEvents } from '../../engine/eventSync';
 
 interface HomeScreenProps {
   onShowToast: (message: string) => void;
@@ -42,6 +57,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
   const [isCategoryLoadingMore, setIsCategoryLoadingMore] = useState<boolean>(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<EventSyncStatus | null>(null);
+  const [aggregatedProfile, setAggregatedProfile] = useState<AggregatedBehaviouralProfile | null>(null);
+  const [isSyncingNow, setIsSyncingNow] = useState<boolean>(false);
 
   const {
     feed,
@@ -58,6 +76,42 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
   const { history, savedVideos, removeFromHistory } = useStorage();
   const { currentVideo, isPlayerOpen } = usePlayer();
   const hasMiniPlayer = Boolean(currentVideo && !isPlayerOpen);
+
+  // Load latest behavioural sync status & aggregated analytics when modal is opened
+  useEffect(() => {
+    if (isDiagnosticsOpen) {
+      const activeAccount = isAuthenticated && user?.id ? user.id : 'guest';
+      const status = getEventSyncStatus(activeAccount);
+      setSyncStatus(status);
+      const events = loadBehaviouralEvents(activeAccount);
+      const agg = aggregateBehaviouralProfile(activeAccount, events);
+      setAggregatedProfile(agg);
+    }
+  }, [isDiagnosticsOpen, isAuthenticated, user?.id]);
+
+  const handleSyncNow = async () => {
+    const activeAccount = isAuthenticated && user?.id ? user.id : 'guest';
+    if (activeAccount === 'guest') {
+      onShowToast('Guest events are stored locally. Sign in with Google to enable cross-device sync.');
+      return;
+    }
+    setIsSyncingNow(true);
+    try {
+      const res = await syncPendingEvents(activeAccount);
+      if (res.success) {
+        onShowToast(`Synced ${res.syncedCount} events to cloud`);
+      } else {
+        onShowToast('Sync postponed (device is offline or server unreachable)');
+      }
+      setSyncStatus(getEventSyncStatus(activeAccount));
+      const events = loadBehaviouralEvents(activeAccount);
+      setAggregatedProfile(aggregateBehaviouralProfile(activeAccount, events));
+    } catch {
+      onShowToast('Event synchronization failed');
+    } finally {
+      setIsSyncingNow(false);
+    }
+  };
 
   const categoryObserverTarget = useRef<HTMLDivElement>(null);
 
@@ -771,6 +825,137 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                           ? feed.sessionSummary.recentTopics.join(', ')
                           : 'General Catalog'}
                       </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Cross-Device Synchronization Status */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                  <span className="flex items-center gap-1.5">
+                    <Cloud className="w-3.5 h-3.5 text-[#FF5F1F]" />
+                    Cross-Device Event Synchronization
+                  </span>
+                  <button
+                    onClick={handleSyncNow}
+                    disabled={isSyncingNow}
+                    className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-[#FF5F1F]/15 border border-[#FF5F1F]/30 text-[#FF5F1F] hover:bg-[#FF5F1F]/25 disabled:opacity-50 transition-colors"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingNow ? 'Syncing...' : 'Sync Now'}</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px] font-mono">
+                  <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a] text-center">
+                    <div className="text-[#A0A0A0] text-[10px]">Total Events</div>
+                    <div className="text-sm font-semibold text-[#F2F2F2]">
+                      {syncStatus?.totalEvents ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a] text-center">
+                    <div className="text-[#A0A0A0] text-[10px]">Cloud Synced</div>
+                    <div className="text-sm font-semibold text-emerald-400">
+                      {syncStatus?.syncedEvents ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a] text-center">
+                    <div className="text-[#A0A0A0] text-[10px]">Pending Queue</div>
+                    <div className="text-sm font-semibold text-amber-400">
+                      {syncStatus?.pendingEvents ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a] text-center">
+                    <div className="text-[#A0A0A0] text-[10px]">Failed Attempts</div>
+                    <div className="text-sm font-semibold text-[#FF5F1F]">
+                      {syncStatus?.failedEvents ?? 0}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-[10px] text-[#A0A0A0] px-1 flex justify-between">
+                  <span>Last Cloud Sync:</span>
+                  <span className="font-mono text-[#F2F2F2]">
+                    {syncStatus?.lastSyncTimestamp
+                      ? new Date(syncStatus.lastSyncTimestamp).toLocaleTimeString()
+                      : 'Never'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Aggregated Engagement & Interest Drift */}
+              {aggregatedProfile && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                    <span className="flex items-center gap-1.5">
+                      <TrendingUp className="w-3.5 h-3.5 text-[#FF5F1F]" />
+                      Aggregated Engagement & Drift (48h)
+                    </span>
+                  </div>
+                  <div className="space-y-2.5 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px]">
+                    {/* Top Creators */}
+                    <div>
+                      <div className="text-[10px] text-[#A0A0A0] mb-1 flex items-center gap-1">
+                        <Users className="w-3 h-3" />
+                        Top Engaged Creators
+                      </div>
+                      {aggregatedProfile.topCreators.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {aggregatedProfile.topCreators.slice(0, 5).map((c) => (
+                            <span
+                              key={c.channelId}
+                              className="text-[10px] px-2 py-0.5 rounded bg-[#1f1f1f] border border-[#2f2f2f] text-[#F2F2F2]"
+                            >
+                              {c.channelTitle} ({Math.round(c.watchTimeSeconds)}s / score {Math.round(c.engagementScore)})
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-[#666666] italic">No creator engagement accumulated yet</div>
+                      )}
+                    </div>
+
+                    {/* Rising & Cooling Topics */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#333333]">
+                      <div>
+                        <div className="text-[10px] text-emerald-400 mb-1 flex items-center gap-1">
+                          <TrendingUp className="w-3 h-3" />
+                          Rising Topics (Recent 48h)
+                        </div>
+                        {aggregatedProfile.interestDrift.risingTopics.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {aggregatedProfile.interestDrift.risingTopics.slice(0, 4).map((t) => (
+                              <span
+                                key={t}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-[#666666] italic">None detected</span>
+                        )}
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-[#A0A0A0] mb-1 flex items-center gap-1">
+                          <TrendingDown className="w-3 h-3" />
+                          Cooling Topics
+                        </div>
+                        {aggregatedProfile.interestDrift.coolingTopics.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {aggregatedProfile.interestDrift.coolingTopics.slice(0, 4).map((t) => (
+                              <span
+                                key={t}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-[#333333]/50 text-[#A0A0A0] border border-[#444444]"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-[#666666] italic">Stable affinity</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

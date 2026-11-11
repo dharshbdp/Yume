@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { StorageProvider } from './context/StorageContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { RecommendationProvider } from './context/RecommendationContext';
+import { initSyncManager, syncPendingEvents } from './engine/eventSync';
 import { Header } from './components/common/Header';
 import { BottomNav } from './components/common/BottomNav';
 import { ApiKeyModal } from './components/common/ApiKeyModal';
@@ -32,6 +33,15 @@ const AppContent: React.FC<AppContentProps> = ({ showToast, toastMessage, onClea
   const [installPrompt, setInstallPrompt] = useState<any>(null);
 
   const { isPlayerOpen, minimizePlayer } = usePlayer();
+  const { user } = useAuth();
+
+  // Initialize event synchronization manager and flush pending queue on login
+  useEffect(() => {
+    initSyncManager(() => user?.id);
+    if (user?.id) {
+      syncPendingEvents(user.id).catch(() => {});
+    }
+  }, [user?.id]);
 
   const handleKeyUpdated = () => {
     setKeyVersion((prev) => prev + 1);

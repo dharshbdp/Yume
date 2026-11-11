@@ -31,6 +31,33 @@ interface ShortsPlayerProps {
   onShowToast: (message: string) => void;
 }
 
+export function getShortsDurationSeconds(video?: Video): number {
+  if (!video) return 30;
+  if (typeof video.durationSeconds === 'number' && video.durationSeconds > 0) {
+    return video.durationSeconds;
+  }
+  if (video.duration) {
+    const parts = video.duration.split(':').map((p) => parseInt(p, 10));
+    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+      return parts[0] * 60 + parts[1];
+    }
+    if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+  }
+  return 30;
+}
+
+export function calculateShortsCompletionThreshold(durationSec: number): number {
+  if (durationSec <= 30) {
+    return Math.max(8, Math.round(durationSec * 0.8));
+  }
+  if (durationSec <= 60) {
+    return Math.round(durationSec * 0.75);
+  }
+  return Math.max(45, Math.round(durationSec * 0.7));
+}
+
 export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   shorts,
   initialIndex = 0,
@@ -164,6 +191,10 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     hasCompletedRef.current = false;
     isNavigatingRef.current = false;
 
+    const durationSec = getShortsDurationSeconds(currentShort);
+    const completionThreshold = calculateShortsCompletionThreshold(durationSec);
+    const replayThreshold = Math.max(completionThreshold + 12, Math.round(durationSec * 1.6));
+
     // Emit watch_start / VIDEO_PLAY
     recordTelemetryEvent(accountId, {
       eventType: 'watch_start',
@@ -171,6 +202,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       channelId: currentShort.channelId,
       channelTitle: currentShort.channelTitle,
       surface: 'shorts',
+      durationSeconds: durationSec,
     });
     recordBehaviouralEvent(accountId, {
       eventType: 'VIDEO_PLAY',
@@ -179,20 +211,29 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       channelTitle: currentShort.channelTitle,
       contentType: 'SHORT',
       sourceShelf: 'shorts_feed',
+      duration: durationSec,
     });
 
     dwellTimerRef.current = setInterval(() => {
+      // Suspend dwell tracking if browser tab or window is hidden
+      if (typeof document !== 'undefined' && document.hidden) return;
+
       dwellSecondsRef.current += 1;
-      // If watched for >= 15 seconds, mark completed
-      if (dwellSecondsRef.current === 15 && !hasCompletedRef.current) {
+      const currentDwell = dwellSecondsRef.current;
+
+      // Duration-aware completion threshold check
+      if (currentDwell >= completionThreshold && !hasCompletedRef.current) {
         hasCompletedRef.current = true;
+        const completionRate = Math.min(1.0, currentDwell / durationSec);
         recordTelemetryEvent(accountId, {
           eventType: 'watch_complete',
           videoId: currentShort.id,
           channelId: currentShort.channelId,
           channelTitle: currentShort.channelTitle,
           surface: 'shorts',
-          dwellSeconds: dwellSecondsRef.current,
+          dwellSeconds: currentDwell,
+          durationSeconds: durationSec,
+          completionRate,
         });
         recordBehaviouralEvent(accountId, {
           eventType: 'SHORTS_COMPLETED',
@@ -201,13 +242,14 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           channelTitle: currentShort.channelTitle,
           contentType: 'SHORT',
           sourceShelf: 'shorts_feed',
-          watchedDuration: dwellSecondsRef.current,
-          playbackPercentage: 100,
+          watchedDuration: currentDwell,
+          duration: durationSec,
+          playbackPercentage: Math.min(100, Math.round((currentDwell / durationSec) * 100)),
         });
       }
 
-      // If looped / replayed (> 30s)
-      if (dwellSecondsRef.current === 30) {
+      // Loop / Replay detection
+      if (currentDwell === replayThreshold) {
         recordBehaviouralEvent(accountId, {
           eventType: 'SHORTS_REPLAYED',
           videoId: currentShort.id,
@@ -215,8 +257,9 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           channelTitle: currentShort.channelTitle,
           contentType: 'SHORT',
           sourceShelf: 'shorts_feed',
-          watchedDuration: dwellSecondsRef.current,
-          metadata: { loopCount: 2 },
+          watchedDuration: currentDwell,
+          duration: durationSec,
+          metadata: { loopCount: Math.max(2, Math.floor(currentDwell / durationSec)) },
         });
       }
     }, 1000);
@@ -225,7 +268,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       if (dwellTimerRef.current) clearInterval(dwellTimerRef.current);
       const finalDwell = dwellSecondsRef.current;
 
-      // Skip / Swipe away detection: Abandoned in <= 3 seconds
+      // Skip / Swipe away detection: Abandoned in <= 3 seconds or before 15% threshold
       if (finalDwell > 0 && finalDwell <= 3 && !hasCompletedRef.current) {
         recordTelemetryEvent(accountId, {
           eventType: 'skip',
@@ -243,6 +286,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           contentType: 'SHORT',
           sourceShelf: 'shorts_feed',
           watchedDuration: finalDwell,
+          duration: durationSec,
         });
       }
 
@@ -251,7 +295,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
         ...currentShort,
         watchedAt: Date.now(),
         dwellSeconds: finalDwell,
-        loopCount: finalDwell >= 15 ? 1 : 0,
+        loopCount: finalDwell >= completionThreshold ? Math.max(1, Math.floor(finalDwell / durationSec)) : 0,
       };
       const existing = loadShortsHistory(accountId);
       saveShortsHistory(accountId, [historyItem, ...existing.filter((h) => h.id !== currentShort.id)]);

@@ -41,6 +41,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
   const hasCompletedRef = useRef(false);
   const isPlayingRef = useRef(false);
   const wasPausedRef = useRef(false);
+  const lastCurrentTimeRef = useRef(0);
+  const lastProgressPctRef = useRef(0);
+  const isSeekingRef = useRef(false);
+  const isInitialAutoplayRef = useRef(true);
 
   useEffect(() => {
     let isMounted = true;
@@ -53,6 +57,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
     hasCompletedRef.current = false;
     isPlayingRef.current = false;
     wasPausedRef.current = false;
+    lastCurrentTimeRef.current = 0;
+    lastProgressPctRef.current = 0;
+    isSeekingRef.current = false;
 
     const startTimeTracker = (player: any) => {
       if (timeInterval) clearInterval(timeInterval);
@@ -63,16 +70,27 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
             const current = player.getCurrentTime();
             const dur = player.getDuration ? player.getDuration() : 0;
             if (typeof current === 'number') {
+              // Detect seeking jump (> 3 seconds difference from expected increment)
+              if (lastCurrentTimeRef.current > 0 && Math.abs(current - lastCurrentTimeRef.current) > 3) {
+                isSeekingRef.current = true;
+                setTimeout(() => { isSeekingRef.current = false; }, 800);
+              }
+              lastCurrentTimeRef.current = current;
+
               setCurrentTime(current);
               if (dur > 0) setDuration(dur);
               
-              if (isPlayingRef.current) {
+              // Only increment dwell time when actively playing AND tab is visible
+              if (isPlayingRef.current && (typeof document === 'undefined' || !document.hidden)) {
                 dwellSecondsRef.current += 1;
               }
 
               // Check completion (> 85%)
               if (dur > 0 && !hasCompletedRef.current) {
                 const completionRate = current / dur;
+                const pct = Math.round(completionRate * 100);
+                lastProgressPctRef.current = pct;
+
                 if (completionRate >= 0.85) {
                   hasCompletedRef.current = true;
                   recordTelemetryEvent(accountId, {
@@ -103,6 +121,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
               // Record throttled progress
               if (dur > 0 && current > 2) {
                 const pct = Math.round((current / dur) * 100);
+                lastProgressPctRef.current = pct;
                 recordBehaviouralEvent(accountId, {
                   eventType: 'VIDEO_PROGRESS',
                   videoId,
@@ -195,6 +214,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
 
               if (!hasStartedRef.current) {
                 hasStartedRef.current = true;
+                const isAutoplay = isInitialAutoplayRef.current;
+                isInitialAutoplayRef.current = false;
                 recordTelemetryEvent(accountId, {
                   eventType: 'watch_start',
                   videoId,
@@ -209,6 +230,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
                   channelTitle: currentVideo?.channelTitle,
                   contentType: 'REGULAR',
                   sourceShelf: 'player_active',
+                  metadata: { isAutoplay },
                 });
               } else if (wasPausedRef.current) {
                 wasPausedRef.current = false;
@@ -309,10 +331,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
       isMounted = false;
       if (timeInterval) clearInterval(timeInterval);
 
-      // Skip/Abandonment detection: Video was started, never reached 85% completion, and was abandoned in <= 15s
+      // Skip/Abandonment detection:
+      // Triggered only if video was started, never reached completion,
+      // was NOT intentionally paused, progress percentage was <= 15%,
+      // and dwell was <= 15 seconds.
       if (
         hasStartedRef.current &&
         !hasCompletedRef.current &&
+        !wasPausedRef.current &&
+        lastProgressPctRef.current <= 15 &&
         dwellSecondsRef.current > 0 &&
         dwellSecondsRef.current <= 15
       ) {
@@ -330,6 +357,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
           channelId: currentVideo?.channelId,
           channelTitle: currentVideo?.channelTitle,
           watchedDuration: dwellSecondsRef.current,
+          playbackPercentage: lastProgressPctRef.current,
           contentType: 'REGULAR',
           sourceShelf: 'player_active',
         });

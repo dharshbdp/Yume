@@ -14,6 +14,7 @@ import ytChannelVideos from './youtube/channel-videos';
 import ytSubscriptionsFeed from './youtube/subscriptions-feed';
 import ytSearch from './youtube/search';
 import ytSuggest from './youtube/suggest';
+import behaviouralSync from './behavioural/sync';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -50,6 +51,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return ytLiked(req, res);
     case '/api/youtube/channel':
       return ytChannel(req, res);
+    case '/api/behavioural/sync':
+      return behaviouralSync(req, res);
     default:
       res.statusCode = 404;
       res.setHeader('Content-Type', 'application/json');
