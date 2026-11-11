@@ -145,3 +145,20 @@
   5. Surfaced Unified Behavioural Telemetry metrics and Active Session Intelligence in `HomeScreen.tsx` Provenance Diagnostics modal.
   6. Added comprehensive automated test suite `tests/intelligence/behaviouralIntelligence.test.ts` (7/7 test blocks passed) and master test runner `tests/runAll.ts` (11/11 test suites passing cleanly).
 * **Commits:** `d1ef823` & `ce992bd`
+
+---
+
+### Milestone 10: Phase 5B Persistent Behavioural Intelligence & Cross-Device Sync (P1 — Complete)
+* **Goal:** Create a persistent, durable behavioural event architecture with offline-first synchronization, cloud reconciliation, background tab suspension, duration-aware completion calculation, and aggregated profile drift analytics.
+* **Delivered:**
+  1. **Durable Storage & Retention Pruning:** Implemented per-account storage (`yume_behavioural_events_${accountId}`) bounded to 1,000 events, 30-day retention pruning (`pruneExpiredEvents`), and timestamp validation (`isValidEventTimestamp`).
+  2. **Offline Queue & Cloud Sync:** Implemented offline queue (`yume_pending_sync_events_${accountId}`) and sync status tracking (`yume_sync_status_${accountId}`) in `src/engine/behaviouralEvents.ts`.
+  3. **Server Sync Endpoint:** Created `/api/behavioural/sync` in `api/behavioural/sync.ts` supporting batch uploads and cloud hydration with deterministic conflict resolution (`mergeEventSets`) and strict multi-account isolation.
+  4. **Client Sync Coordinator:** Created `src/api/syncApi.ts` and `src/engine/eventSync.ts` managing automatic network restoration flush (`window.addEventListener('online')`), 60s background sync, and login hydration.
+  5. **Precision Playback Instrumentation:**
+     - `VideoPlayer.tsx`: Suspends dwell tracking on `document.hidden`, distinguishes seeking from replays/abandonment, guards unmount so intentionally paused or progress $>15\%$ videos are never falsely flagged as abandoned.
+     - `ShortsPlayer.tsx`: Suspends dwell tracking on `document.hidden`, adaptive duration-aware completion thresholds ($\ge 80\%$ for $\le 30$s, $\ge 75\%$ for $30-60$s, $\ge 70\%$ for $> 60$s), and loop/replay detection.
+  6. **Behavioural Aggregator:** Created `src/engine/behaviouralAggregator.ts` computing average watch %, completion/replay/skip rates, creator engagement scores, topic affinities, and 48-hour interest drift (`risingTopics`, `coolingTopics`).
+  7. **Diagnostics & Management UI:** Upgraded Provenance Diagnostics modal in `HomeScreen.tsx` to surface real-time sync metrics (total, synced, pending, failed, last sync time), manual "Sync Now" button, and aggregated engagement profile with 48h drift pills.
+  8. **Automated Testing & Verification:** Created `tests/intelligence/behaviouralPersistence.test.ts` (8/8 passed). All 12 automated test suites in `tests/runAll.ts` passed (12/12 passing). Zero TypeScript compilation errors in production build (`tsc -b && vite build`).
+* **Commit:** `ba6e977`
