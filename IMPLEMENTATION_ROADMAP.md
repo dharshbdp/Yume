@@ -162,3 +162,18 @@
   7. **Diagnostics & Management UI:** Upgraded Provenance Diagnostics modal in `HomeScreen.tsx` to surface real-time sync metrics (total, synced, pending, failed, last sync time), manual "Sync Now" button, and aggregated engagement profile with 48h drift pills.
   8. **Automated Testing & Verification:** Created `tests/intelligence/behaviouralPersistence.test.ts` (8/8 passed). All 12 automated test suites in `tests/runAll.ts` passed (12/12 passing). Zero TypeScript compilation errors in production build (`tsc -b && vite build`).
 * **Commit:** `ba6e977`
+
+---
+
+### Milestone 11: Phase 5C Advanced Recommendation Intelligence & Diversity Re-Ranking (P1 — Complete)
+* **Goal:** Implement multi-stage candidate generation, semantic content vector similarity, damped negative penalties with 7-day half-life decay, timeless evergreen essay preservation, $\epsilon$-greedy serendipitous exploration, and Shannon Category Diversity Entropy optimization.
+* **Delivered:**
+  1. **Semantic Content Vector Similarity:** Created `src/engine/contentSimilarity.ts` with stopword-filtered tokenization and Cosine-like term frequency vector similarity. Candidates matching user library/saved topics receive up to +20 points semantic alignment boost.
+  2. **Damped Negative Feedback Penalties:** Upgraded `src/engine/scorer.ts` and `src/engine/interestProfiler.ts` with 7-day exponential half-life decay ($25 \times 0.5^{\text{days}/7}$). Recent abandonments receive full penalty (-25 pts), while 14-day-old skips decay gracefully to ~6 pts.
+  3. **Evergreen Essay Preservation:** Implemented evergreen essay boost (+10 pts) for videos $> 30$ days old in intellectual/analytical disciplines ('Philosophy', 'Documentary', 'Architecture', 'Design', 'Cinema'), protecting timeless cultural essays from recency bias.
+  4. **Multi-Stage Recommendation Pipeline:** Re-architected `src/engine/feedGenerator.ts` into 4 formal stages: Multi-Stream Retrieval $\to$ Hard Filtering $\to$ Multi-Factor Scoring $\to$ Diversity Re-Ranking with $\epsilon$-greedy exploration injection.
+  5. **Exploration vs. Exploitation Balancing:** Injected an $\epsilon \approx 0.20$ exploration quota into the For You shelf, reserving 2 out of 10 slots for novel categories or independent creators, tagged with `isExploration: true` and provenance explanations.
+  6. **Anti-Monopoly Guardrails & Shannon Diversity Entropy:** Added `calculateCategoryEntropy` in `src/engine/analytics.ts` computing $H(X) = -\sum p_i \log_2 p_i$. Enforces max 2 videos per creator and dynamically performs entropy-raising swaps to maintain $H(X) \ge 1.8$ bits (eliminating filter bubbles).
+  7. **Diagnostics & Transparency UI:** Extended `HomeScreen.tsx` Provenance Diagnostics modal with a Multi-Stage Pipeline throughput funnel (retrieved $\to$ filtered $\to$ scored $\to$ re-ranked), Shannon Entropy score display ($H(X)$), Exploration vs Exploitation ratio, and provenance badges (`Semantic (+X)`, `Evergreen (+10)`, `Exploration`).
+  8. **Automated Testing & Verification:** Created `tests/intelligence/advancedRecommendation.test.ts` (6/6 passed). Master test runner `tests/runAll.ts` verified with 13/13 passing test suites. Production build completed cleanly with zero TypeScript errors (`tsc -b && vite build`).
+* **Commit:** `f68e53c`
