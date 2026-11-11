@@ -217,6 +217,12 @@ All major architectural gaps and functional defects identified in the initial au
 | **Playlist Management Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/playlistManagement.test.ts` | Verified playlist CRUD operations, reordering, and account isolation. |
 | **Strict Subscription Matching Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/subscriptionMatching.test.ts` | Verified exact channel ID matching and zero false positive boosts. |
 | **Recommendation Analytics Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/analytics.test.ts` | Verified CTR, Shannon diversity entropy, and daily API quota tracking. |
+| **Content Classifier Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/contentClassifier.test.ts` | Verified 180s Shorts ceiling, hashtag parsing, and ambiguous quarantine. |
+| **Phase 4 Discovery Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/phase4Discovery.test.ts` | Verified 6-stream discovery candidate gathering and quota bounding. |
+| **End-to-End Recovery Integration Suite** | COMPLETE AND VERIFIED | `tests/integration/functionalRecovery.test.ts` | Verified 5 core user journeys against live API services (52/52 passed). |
+| **Behavioural Intelligence Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/behaviouralIntelligence.test.ts` | Verified 18 canonical event types, session adaptation, and throttling. |
+| **Behavioural Persistence & Sync Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/behaviouralPersistence.test.ts` | Verified durable storage, 30-day pruning, offline queue, and cloud sync. |
+| **Advanced Recommendation Test Suite** | COMPLETE AND VERIFIED | `tests/intelligence/advancedRecommendation.test.ts` | Verified TF-IDF vector similarity, half-life damping, and Shannon entropy. |
 
 ---
 
@@ -239,3 +245,7 @@ All major architectural gaps and functional defects identified in the initial au
 6. **Local Playlist Creation & Reordering (RESOLVED):** Full custom playlist management with drag/up-down reordering and "Play All" queue. (Commit `6f5c8bc`)
 7. **Unmetered Quota & Lack of Analytics (RESOLVED):** Real-time CTR, Shannon diversity entropy, and daily 10,000-unit API quota tracker deployed. (Commit `9ec0019`)
 8. **Missing Error Boundary (RESOLVED):** Dark editorial React `ErrorBoundary` wraps root content. (Commit `9ec0019`)
+9. **Shorts Leakage in Home Feed & HTML Entity Encoding (RESOLVED):** Multi-factor content classifier with 180s Shorts ceiling, hashtag detection, ambiguous quarantine, and universal HTML entity decoder. (Commit `1ebd84f`)
+10. **Phase 5A Unified Behavioural Event System & Session Adaptation (RESOLVED):** 18 canonical event types, spam throttling, session intelligence, short-term boosts, and abandonment penalties. (Commit `d1ef823`)
+11. **Phase 5B Persistent Behavioural Intelligence & Cloud Sync (RESOLVED):** Durable 1,000-event storage, 30-day retention pruning, offline sync queue, serverless sync endpoint `/api/behavioural/sync`, background tab dwell suspension, duration-aware Shorts thresholds, and 48h interest drift. (Commit `ba6e977`)
+12. **Phase 5C Advanced Recommendation Intelligence (RESOLVED):** Semantic content vector similarity, damped negative penalties with 7-day half-life decay, timeless evergreen essay preservation, $\epsilon$-greedy serendipitous exploration injection, Shannon Category Diversity Entropy $H(X)$ optimization, and multi-stage throughput funnel diagnostics. (Commit `f68e53c`)
