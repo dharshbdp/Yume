@@ -59,3 +59,4 @@ export function selectBestThumbnail(thumbnails?: any, videoId?: string): string 
 
   return normalizeThumbnailUrl(candidate, videoId);
 }
+

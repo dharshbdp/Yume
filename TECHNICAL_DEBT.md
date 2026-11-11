@@ -78,9 +78,30 @@
 
 ---
 
-### TD-08: Type Safety Suppressions & `any` Usage in Player Events
-* **Severity:** **LOW** (Code Quality)
-* **Status:** **MANAGED / SAFE**
-* **Impacted Files:** [`src/components/player/VideoPlayer.tsx`](file:///z:/Yume/src/components/player/VideoPlayer.tsx)
+### TD-08: Shorts Duration Ceiling Expansion & Classification Leak (1:06 / 1:09 Videos)
+* **Severity:** **HIGH** (Feed Integrity Defect)
+* **Status:** **RESOLVED & VERIFIED**
+* **Resolution Commit:** `1ebd84f`
+* **Impacted Files:** [`src/engine/contentClassifier.ts`](file:///z:/Yume/src/engine/contentClassifier.ts), [`src/components/screens/HomeScreen.tsx`](file:///z:/Yume/src/components/screens/HomeScreen.tsx), [`src/components/screens/ShortsScreen.tsx`](file:///z:/Yume/src/components/screens/ShortsScreen.tsx)
 * **Remediation Details:**
-  Player lifecycle and event handlers are guarded by runtime existence checks (`event?.data`, `playerRef.current?.getCurrentTime`). Strict compile-time checks (`tsc -b`) pass with zero errors.
+  YouTube expanded Shorts up to 180 seconds (3 minutes) in late 2024. Legacy duration checks (`<= 60s`) permitted 1:06 and 1:09 vertical videos to enter Home. Implemented multi-factor classifier (`contentClassifier.ts`) with hard 180s ceiling, title/description hashtag analysis (`#shorts`, `#short`, etc.), ambiguous (0, 70s] quarantine, and in-memory LRU caching. Verified by `tests/intelligence/contentClassifier.test.ts`.
+
+---
+
+### TD-09: Search Result Normalization (HTML Entities & Broken CDN Thumbnails)
+* **Severity:** **MEDIUM** (Visual Polish & Presentation Defect)
+* **Status:** **RESOLVED & VERIFIED**
+* **Resolution Commit:** `1ebd84f`
+* **Impacted Files:** [`src/utils/text.ts`](file:///z:/Yume/src/utils/text.ts), [`src/utils/media.ts`](file:///z:/Yume/src/utils/media.ts), [`api/youtube/search.ts`](file:///z:/Yume/api/youtube/search.ts), [`src/components/common/VideoCard.tsx`](file:///z:/Yume/src/components/common/VideoCard.tsx)
+* **Remediation Details:**
+  Added universal HTML entity decoder (`decodeHtmlEntities`) resolving named, decimal, and hexadecimal entity references across search results, cards, and channel titles. Built multi-tier thumbnail normalization with protocol resolution and `onError` image fallback hierarchy (`maxres` -> `high` -> `medium` -> `default` -> inline SVG). Verified by `tests/intelligence/phase4Discovery.test.ts`.
+
+---
+
+### TD-10: Subscriptions Monoculture & Candidate Stream Starvation in Discovery
+* **Severity:** **HIGH** (Discovery Engine Defect)
+* **Status:** **RESOLVED & VERIFIED**
+* **Resolution Commit:** `1ebd84f`
+* **Impacted Files:** [`src/engine/discoveryEngine.ts`](file:///z:/Yume/src/engine/discoveryEngine.ts), [`src/engine/feedGenerator.ts`](file:///z:/Yume/src/engine/feedGenerator.ts), [`src/api/youtube.ts`](file:///z:/Yume/src/api/youtube.ts)
+* **Remediation Details:**
+  Proxied category and related queries through backend `/api/youtube/search` proxy to prevent empty fallback candidate pools. Deployed 6 independent candidate discovery streams: interests (35%), topics (20%), similar content (15%), new creators (10%), trending (10%), and supplementary subscriptions (10%). Candidate stream distribution and Shorts exclusion metrics surfaced live in Provenance Diagnostics. Verified by `tests/intelligence/phase4Discovery.test.ts`.

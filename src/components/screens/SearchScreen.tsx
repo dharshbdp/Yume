@@ -9,6 +9,7 @@ import { Video, SearchSortFilter, SearchTypeFilter, SearchDurationFilter, Search
 import { triggerHaptic } from '../../utils/haptics';
 import { usePlayer } from '../../context/PlayerContext';
 import { useAuth } from '../../context/AuthContext';
+import { recordBehaviouralEvent } from '../../engine/telemetry';
 
 interface SearchScreenProps {
   onShowToast: (message: string) => void;
@@ -136,6 +137,16 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
       setIsLoading(true);
       setActiveQuery(searchTerm);
       saveRecentSearch(searchTerm);
+      recordBehaviouralEvent(user?.id || 'guest', {
+        eventType: 'SEARCH_PERFORMED',
+        sourceShelf: 'search',
+        metadata: {
+          query: searchTerm.trim(),
+          sortBy,
+          typeFilter,
+          durationFilter,
+        },
+      });
     }
 
     try {

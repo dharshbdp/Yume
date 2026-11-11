@@ -15,7 +15,7 @@ import { Video } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 import { useAuth } from '../../context/AuthContext';
 import { useStorage } from '../../context/StorageContext';
-import { recordTelemetryEvent } from '../../engine/telemetry';
+import { recordTelemetryEvent, recordBehaviouralEvent } from '../../engine/telemetry';
 import { 
   loadShortsLiked, 
   toggleShortLike, 
@@ -164,7 +164,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     hasCompletedRef.current = false;
     isNavigatingRef.current = false;
 
-    // Emit watch_start
+    // Emit watch_start / VIDEO_PLAY
     recordTelemetryEvent(accountId, {
       eventType: 'watch_start',
       videoId: currentShort.id,
@@ -172,11 +172,19 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       channelTitle: currentShort.channelTitle,
       surface: 'shorts',
     });
+    recordBehaviouralEvent(accountId, {
+      eventType: 'VIDEO_PLAY',
+      videoId: currentShort.id,
+      channelId: currentShort.channelId,
+      channelTitle: currentShort.channelTitle,
+      contentType: 'SHORT',
+      sourceShelf: 'shorts_feed',
+    });
 
     dwellTimerRef.current = setInterval(() => {
       dwellSecondsRef.current += 1;
-      // If watched for > 15 seconds, mark completed
-      if (dwellSecondsRef.current >= 15 && !hasCompletedRef.current) {
+      // If watched for >= 15 seconds, mark completed
+      if (dwellSecondsRef.current === 15 && !hasCompletedRef.current) {
         hasCompletedRef.current = true;
         recordTelemetryEvent(accountId, {
           eventType: 'watch_complete',
@@ -186,6 +194,30 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           surface: 'shorts',
           dwellSeconds: dwellSecondsRef.current,
         });
+        recordBehaviouralEvent(accountId, {
+          eventType: 'SHORTS_COMPLETED',
+          videoId: currentShort.id,
+          channelId: currentShort.channelId,
+          channelTitle: currentShort.channelTitle,
+          contentType: 'SHORT',
+          sourceShelf: 'shorts_feed',
+          watchedDuration: dwellSecondsRef.current,
+          playbackPercentage: 100,
+        });
+      }
+
+      // If looped / replayed (> 30s)
+      if (dwellSecondsRef.current === 30) {
+        recordBehaviouralEvent(accountId, {
+          eventType: 'SHORTS_REPLAYED',
+          videoId: currentShort.id,
+          channelId: currentShort.channelId,
+          channelTitle: currentShort.channelTitle,
+          contentType: 'SHORT',
+          sourceShelf: 'shorts_feed',
+          watchedDuration: dwellSecondsRef.current,
+          metadata: { loopCount: 2 },
+        });
       }
     }, 1000);
 
@@ -193,7 +225,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       if (dwellTimerRef.current) clearInterval(dwellTimerRef.current);
       const finalDwell = dwellSecondsRef.current;
 
-      // Skip detection: Abandoned in < 4 seconds
+      // Skip / Swipe away detection: Abandoned in <= 3 seconds
       if (finalDwell > 0 && finalDwell <= 3 && !hasCompletedRef.current) {
         recordTelemetryEvent(accountId, {
           eventType: 'skip',
@@ -202,6 +234,15 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           channelTitle: currentShort.channelTitle,
           surface: 'shorts',
           dwellSeconds: finalDwell,
+        });
+        recordBehaviouralEvent(accountId, {
+          eventType: 'SHORTS_SWIPE_AWAY',
+          videoId: currentShort.id,
+          channelId: currentShort.channelId,
+          channelTitle: currentShort.channelTitle,
+          contentType: 'SHORT',
+          sourceShelf: 'shorts_feed',
+          watchedDuration: finalDwell,
         });
       }
 
@@ -279,6 +320,14 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
         channelTitle: currentShort.channelTitle,
         surface: 'shorts',
       });
+      recordBehaviouralEvent(accountId, {
+        eventType: 'VIDEO_LIKED',
+        videoId: currentShort.id,
+        channelId: currentShort.channelId,
+        channelTitle: currentShort.channelTitle,
+        contentType: 'SHORT',
+        sourceShelf: 'shorts_feed',
+      });
       onShowToast('Liked Short');
     } else {
       onShowToast('Removed from Liked Shorts');
@@ -290,6 +339,16 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     if (!currentShort) return;
     triggerHaptic('light');
     const nowSaved = toggleSaveVideo(currentShort);
+    if (nowSaved) {
+      recordBehaviouralEvent(accountId, {
+        eventType: 'VIDEO_SAVED',
+        videoId: currentShort.id,
+        channelId: currentShort.channelId,
+        channelTitle: currentShort.channelTitle,
+        contentType: 'SHORT',
+        sourceShelf: 'shorts_feed',
+      });
+    }
     onShowToast(nowSaved ? 'Saved to Library' : 'Removed from Library');
   };
 
@@ -297,6 +356,14 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     e.stopPropagation();
     if (!currentShort) return;
     triggerHaptic('light');
+    recordBehaviouralEvent(accountId, {
+      eventType: 'VIDEO_SHARED',
+      videoId: currentShort.id,
+      channelId: currentShort.channelId,
+      channelTitle: currentShort.channelTitle,
+      contentType: 'SHORT',
+      sourceShelf: 'shorts_feed',
+    });
     const url = `https://www.youtube.com/shorts/${currentShort.id}`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url).then(() => {

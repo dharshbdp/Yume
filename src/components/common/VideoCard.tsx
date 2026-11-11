@@ -5,6 +5,8 @@ import { formatPublishedDate } from '../../api/youtube';
 import { useStorage } from '../../context/StorageContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useRecommendations } from '../../context/RecommendationContext';
+import { useAuth } from '../../context/AuthContext';
+import { recordBehaviouralEvent } from '../../engine/telemetry';
 import { triggerHaptic } from '../../utils/haptics';
 import { decodeHtmlEntities } from '../../utils/text';
 import { normalizeThumbnailUrl, FALLBACK_THUMBNAIL_SVG } from '../../utils/media';
@@ -26,6 +28,8 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   removeLabel,
   showFeedbackMenu = true,
 }) => {
+  const { user } = useAuth();
+  const accountId = user?.id || 'guest';
   const { playVideo } = usePlayer();
   const { isSaved, toggleSaveVideo, localPlaylists, addVideoToPlaylist } = useStorage();
   const { provideFeedback, getProvenance } = useRecommendations();
@@ -60,6 +64,14 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       return;
     }
     triggerHaptic('light');
+    recordBehaviouralEvent(accountId, {
+      eventType: 'VIDEO_CLICK',
+      videoId: video.id,
+      channelId: video.channelId,
+      channelTitle: video.channelTitle,
+      contentType: video.contentKind === 'short' ? 'SHORT' : 'REGULAR',
+      sourceShelf: variant === 'compact' ? 'compact_shelf' : 'large_shelf',
+    });
     playVideo(video, historyItem.progress);
   };
 
@@ -68,6 +80,15 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     setIsMenuOpen(false);
     triggerHaptic('light');
     const nowSaved = toggleSaveVideo(video);
+    if (nowSaved) {
+      recordBehaviouralEvent(accountId, {
+        eventType: 'VIDEO_SAVED',
+        videoId: video.id,
+        channelId: video.channelId,
+        channelTitle: video.channelTitle,
+        contentType: video.contentKind === 'short' ? 'SHORT' : 'REGULAR',
+      });
+    }
     if (onShowToast) {
       onShowToast(nowSaved ? 'Saved to Library' : 'Removed from Library');
     }
@@ -90,6 +111,13 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     e.stopPropagation();
     setIsMenuOpen(false);
     triggerHaptic('selection');
+    recordBehaviouralEvent(accountId, {
+      eventType: 'VIDEO_LIKED',
+      videoId: video.id,
+      channelId: video.channelId,
+      channelTitle: video.channelTitle,
+      metadata: { feedback: 'more_like_this' },
+    });
     provideFeedback('more_like_this', video);
     onShowToast?.('Tuned feed: More like this topic');
   };
@@ -98,6 +126,13 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     e.stopPropagation();
     setIsMenuOpen(false);
     triggerHaptic('medium');
+    recordBehaviouralEvent(accountId, {
+      eventType: 'VIDEO_DISLIKED',
+      videoId: video.id,
+      channelId: video.channelId,
+      channelTitle: video.channelTitle,
+      metadata: { feedback: 'not_interested' },
+    });
     provideFeedback('not_interested', video);
     onShowToast?.("Marked as 'Not interested'");
   };
@@ -106,6 +141,13 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     e.stopPropagation();
     setIsMenuOpen(false);
     triggerHaptic('medium');
+    recordBehaviouralEvent(accountId, {
+      eventType: 'VIDEO_DISLIKED',
+      videoId: video.id,
+      channelId: video.channelId,
+      channelTitle: video.channelTitle,
+      metadata: { feedback: 'hide_channel' },
+    });
     provideFeedback('hide_channel', video);
     onShowToast?.(`Hidden channel: ${video.channelTitle}`);
   };

@@ -147,3 +147,4 @@ if (failed > 0) {
   console.log('🎉 ALL CONTENT CLASSIFICATION TESTS PASSED CLEANLY');
   process.exit(0);
 }
+

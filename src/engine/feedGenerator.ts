@@ -3,6 +3,7 @@ import { RecommendationSections, UserInterestProfile, VideoProvenance } from './
 import { filterAndDeduplicate } from './dedup';
 import { rankVideos } from './scorer';
 import { isEligibleHomeFeedVideo, classifyVideo } from './contentClassifier';
+import { computeAggregateBehaviouralMetrics, loadBehaviouralEvents } from './telemetry';
 import {
   gatherCategoryPools,
   fetchSubscribedUploads,
@@ -226,6 +227,7 @@ export async function generateRecommendationFeed(
       subscriptionBoost: s.subscriptionBoost,
       channelAffinityBoost: s.channelAffinityBoost,
       categoryAffinityBoost: s.categoryAffinityBoost,
+      sessionBoost: s.sessionBoost,
       reasons: s.reasons.length > 0 ? s.reasons : ['Editorial baseline affinity'],
     };
   }
@@ -300,6 +302,10 @@ export async function generateRecommendationFeed(
     unknownClassificationsCount: unknownClassifications,
   };
 
+  const behaviouralMetrics = computeAggregateBehaviouralMetrics(
+    loadBehaviouralEvents(profile.accountId)
+  );
+
   return {
     forYou: forYouVideos.slice(0, 10),
     fromSubscriptions: fromSubscriptionsVideos,
@@ -309,5 +315,7 @@ export async function generateRecommendationFeed(
     provenance: provenanceMap,
     subscriptionsCount: profile.subscribedChannelIds.size,
     distribution: distributionDiagnostics,
+    sessionSummary: profile.sessionSummary,
+    behaviouralMetrics,
   };
 }

@@ -1,6 +1,13 @@
 import { UserInterestProfile, RecommendationFeedback } from './types';
 import { Video, WatchHistoryItem, Category } from '../types';
-import { TelemetryEvent, loadTelemetryEvents, computeTelemetryAffinities } from './telemetry';
+import {
+  TelemetryEvent,
+  loadTelemetryEvents,
+  computeTelemetryAffinities,
+  BehaviouralEvent,
+  loadBehaviouralEvents,
+  analyzeSession,
+} from './telemetry';
 
 export const CATEGORY_KEYWORDS: Record<Category, string[]> = {
   All: [],
@@ -15,7 +22,7 @@ export const CATEGORY_KEYWORDS: Record<Category, string[]> = {
 };
 
 export function inferCategoryFromText(text: string): Category | null {
-  const normalized = text.toLowerCase();
+  const normalized = ` ${text.toLowerCase()} `;
   let bestCategory: Category | null = null;
   let maxMatches = 0;
 
@@ -23,7 +30,13 @@ export function inferCategoryFromText(text: string): Category | null {
     if (cat === 'All') continue;
     let matches = 0;
     for (const kw of keywords) {
-      if (normalized.includes(kw)) {
+      // For short abbreviations (<= 3 chars, e.g. 'ai', 'ui', 'ux'), enforce word boundaries
+      if (kw.length <= 3) {
+        const regex = new RegExp(`\\b${kw}\\b`, 'i');
+        if (regex.test(text)) {
+          matches += 1;
+        }
+      } else if (normalized.includes(kw)) {
         matches += 1;
       }
     }
@@ -43,6 +56,7 @@ export function buildUserProfile(params: {
   subscribedChannelIds?: string[];
   feedback: RecommendationFeedback;
   telemetryEvents?: TelemetryEvent[];
+  behaviouralEvents?: BehaviouralEvent[];
 }): UserInterestProfile {
   const {
     accountId = 'guest',
@@ -51,6 +65,7 @@ export function buildUserProfile(params: {
     subscribedChannelIds = [],
     feedback,
     telemetryEvents,
+    behaviouralEvents,
   } = params;
 
   const categoryScores: Record<string, number> = {
@@ -114,10 +129,24 @@ export function buildUserProfile(params: {
     }
   }
 
-  // 5. Incorporate behavioural learning telemetry
-  const effectiveTelemetry = telemetryEvents ?? loadTelemetryEvents(accountId);
-  if (effectiveTelemetry && effectiveTelemetry.length > 0) {
-    const telemetryAffinities = computeTelemetryAffinities(effectiveTelemetry, now);
+  // 5. Incorporate behavioural learning telemetry & session intelligence
+  const effectiveBehavioural = behaviouralEvents ?? loadBehaviouralEvents(accountId);
+  const effectiveTelemetry = telemetryEvents ?? (effectiveBehavioural.length > 0 ? [] : loadTelemetryEvents(accountId));
+  const combinedEvents: (TelemetryEvent | BehaviouralEvent)[] = [
+    ...effectiveBehavioural,
+    ...effectiveTelemetry,
+  ];
+
+  let completedVideoIds = new Set<string>();
+  let abandonedVideoIds = new Set<string>();
+  let replayedVideoIds = new Set<string>();
+
+  if (combinedEvents.length > 0) {
+    const telemetryAffinities = computeTelemetryAffinities(combinedEvents, now);
+    completedVideoIds = telemetryAffinities.completedVideoIds;
+    abandonedVideoIds = telemetryAffinities.skippedVideoIds;
+    replayedVideoIds = telemetryAffinities.replayedVideoIds;
+
     for (const [chId, adj] of Object.entries(telemetryAffinities.channelAdjustments)) {
       channelAffinity[chId] = Math.max(0, (channelAffinity[chId] || 0) + adj);
     }
@@ -125,6 +154,9 @@ export function buildUserProfile(params: {
       categoryScores[cat] = Math.max(0.2, (categoryScores[cat] || 1.0) + adj);
     }
   }
+
+  // Session intelligence analysis for current session
+  const sessionSummary = analyzeSession(effectiveBehavioural);
 
   return {
     accountId: accountId || 'guest',
@@ -136,7 +168,12 @@ export function buildUserProfile(params: {
     notInterestedVideoIds: new Set(feedback.notInterestedVideos),
     hiddenChannelIds: new Set(feedback.hiddenChannels),
     boostedKeywords: new Set(feedback.boostedKeywords),
+    abandonedVideoIds,
+    replayedVideoIds,
+    completedVideoIds,
+    shortTermChannelAffinity: sessionSummary.shortTermChannelAffinities,
+    shortTermCategoryAffinity: sessionSummary.shortTermCategoryAffinities,
+    sessionSummary,
     lastUpdated: Date.now(),
   };
 }
-

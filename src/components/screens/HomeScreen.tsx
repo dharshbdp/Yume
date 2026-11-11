@@ -26,6 +26,7 @@ import { fetchVideosByCategory } from '../../api/youtube';
 import { Video, Category } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 import { isEligibleHomeFeedVideo } from '../../engine/contentClassifier';
+import { recordBehaviouralEvent } from '../../engine/telemetry';
 
 interface HomeScreenProps {
   onShowToast: (message: string) => void;
@@ -138,6 +139,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
     observer.observe(target);
     return () => observer.disconnect();
   }, [selectedCategory, categoryNextPage, isCategoryLoadingMore, isCategoryLoading, loadCategoryVideos]);
+
+  // Record impressions for top visible recommendations
+  useEffect(() => {
+    if (feed?.forYou && feed.forYou.length > 0) {
+      feed.forYou.slice(0, 4).forEach((v) => {
+        recordBehaviouralEvent(user?.id || 'guest', {
+          eventType: 'VIDEO_IMPRESSION',
+          videoId: v.id,
+          channelId: v.channelId,
+          channelTitle: v.channelTitle,
+          contentType: 'REGULAR',
+          sourceShelf: 'for_you',
+        });
+      });
+    }
+  }, [feed?.forYou, user?.id]);
 
   const isFeedLoading = selectedCategory === 'All' ? isRecLoading : isCategoryLoading;
   const feedError = selectedCategory === 'All' ? recError : categoryError;
@@ -666,6 +683,98 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
                   </div>
                 </div>
               </div>
+
+              {/* Unified Behavioural Intelligence Metrics */}
+              {feed?.behaviouralMetrics && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                    <span>Behavioural Intelligence Metrics</span>
+                    <span className="text-[10px] font-mono text-[#FF5F1F]">
+                      {feed.behaviouralMetrics.totalEvents} Events Collected
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px] font-mono">
+                    <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                      <div className="text-[#A0A0A0] text-[10px]">Impressions</div>
+                      <div className="text-sm font-semibold text-[#F2F2F2]">
+                        {feed.behaviouralMetrics.totalImpressions}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                      <div className="text-[#A0A0A0] text-[10px]">Actual Plays</div>
+                      <div className="text-sm font-semibold text-[#F2F2F2]">
+                        {feed.behaviouralMetrics.actualPlays}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                      <div className="text-[#A0A0A0] text-[10px]">Completed</div>
+                      <div className="text-sm font-semibold text-[#FF5F1F]">
+                        {feed.behaviouralMetrics.completedVideos}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                      <div className="text-[#A0A0A0] text-[10px]">Avg Watch %</div>
+                      <div className="text-sm font-semibold text-[#F2F2F2]">
+                        {feed.behaviouralMetrics.averageWatchPercentage}%
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                      <div className="text-[#A0A0A0] text-[10px]">Shorts Comp. %</div>
+                      <div className="text-sm font-semibold text-[#F2F2F2]">
+                        {feed.behaviouralMetrics.shortsCompletionRate}%
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[#1f1f1f] border border-[#2a2a2a]">
+                      <div className="text-[#A0A0A0] text-[10px]">Replay Rate</div>
+                      <div className="text-sm font-semibold text-[#F2F2F2]">
+                        {feed.behaviouralMetrics.replayRate}%
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Active Session Intelligence */}
+              {feed?.sessionSummary && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[#F2F2F2] font-medium text-xs">
+                    <span>Active Session Intelligence</span>
+                    <span className="text-[10px] font-mono text-[#A0A0A0]">
+                      Duration: {feed.sessionSummary.metrics.sessionDurationMinutes}m
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 p-3 rounded-[12px] bg-[#252525] border border-[#2f2f2f] text-[11px]">
+                    <div className="flex justify-between items-center">
+                      <span>Session ID:</span>
+                      <span className="font-mono text-[#A0A0A0] truncate max-w-[200px]" title={feed.sessionSummary.sessionId}>
+                        {feed.sessionSummary.sessionId}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Short-Term Categories:</span>
+                      <span className="font-mono text-[#F2F2F2]">
+                        {Object.keys(feed.sessionSummary.activeCategories).length > 0
+                          ? Object.keys(feed.sessionSummary.activeCategories).join(', ')
+                          : 'Discovering'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Repeated Creators in Session:</span>
+                      <span className="font-mono text-[#FF5F1F]">
+                        {feed.sessionSummary.repeatedCreators.length} creators (≥2 interactions)
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Recent Explored Topics:</span>
+                      <span className="font-mono text-[#F2F2F2] truncate max-w-[220px]">
+                        {feed.sessionSummary.recentTopics.length > 0
+                          ? feed.sessionSummary.recentTopics.join(', ')
+                          : 'General Catalog'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Verified Subscription & Provenance Audit */}
               {feed?.forYou && feed.forYou.length > 0 && (

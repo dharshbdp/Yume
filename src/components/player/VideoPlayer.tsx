@@ -3,7 +3,7 @@ import { AlertCircle, ExternalLink } from 'lucide-react';
 import { usePlayer } from '../../context/PlayerContext';
 import { useStorage } from '../../context/StorageContext';
 import { useAuth } from '../../context/AuthContext';
-import { recordTelemetryEvent } from '../../engine/telemetry';
+import { recordTelemetryEvent, recordBehaviouralEvent } from '../../engine/telemetry';
 
 interface VideoPlayerProps {
   videoId: string;
@@ -26,7 +26,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
     playerRef, 
     resumePosition, 
     setCurrentTime, 
-    setDuration 
+    setDuration,
+    duration,
   } = usePlayer();
   const { savePlaybackPosition } = useStorage();
   const { user } = useAuth();
@@ -39,6 +40,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
   const hasStartedRef = useRef(false);
   const hasCompletedRef = useRef(false);
   const isPlayingRef = useRef(false);
+  const wasPausedRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -50,6 +52,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
     hasStartedRef.current = false;
     hasCompletedRef.current = false;
     isPlayingRef.current = false;
+    wasPausedRef.current = false;
 
     const startTimeTracker = (player: any) => {
       if (timeInterval) clearInterval(timeInterval);
@@ -83,7 +86,34 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
                     progressSeconds: current,
                     completionRate,
                   });
+                  recordBehaviouralEvent(accountId, {
+                    eventType: 'VIDEO_COMPLETED',
+                    videoId,
+                    channelId: currentVideo?.channelId,
+                    channelTitle: currentVideo?.channelTitle,
+                    duration: dur,
+                    watchedDuration: dwellSecondsRef.current,
+                    playbackPercentage: Math.round(completionRate * 100),
+                    contentType: 'REGULAR',
+                    sourceShelf: 'player_active',
+                  });
                 }
+              }
+
+              // Record throttled progress
+              if (dur > 0 && current > 2) {
+                const pct = Math.round((current / dur) * 100);
+                recordBehaviouralEvent(accountId, {
+                  eventType: 'VIDEO_PROGRESS',
+                  videoId,
+                  channelId: currentVideo?.channelId,
+                  channelTitle: currentVideo?.channelTitle,
+                  duration: dur,
+                  watchedDuration: dwellSecondsRef.current,
+                  playbackPercentage: pct,
+                  contentType: 'REGULAR',
+                  sourceShelf: 'player_active',
+                });
               }
 
               // Save periodically every ~2 seconds
@@ -172,10 +202,37 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
                   channelTitle: currentVideo?.channelTitle,
                   surface: 'long_form',
                 });
+                recordBehaviouralEvent(accountId, {
+                  eventType: 'VIDEO_PLAY',
+                  videoId,
+                  channelId: currentVideo?.channelId,
+                  channelTitle: currentVideo?.channelTitle,
+                  contentType: 'REGULAR',
+                  sourceShelf: 'player_active',
+                });
+              } else if (wasPausedRef.current) {
+                wasPausedRef.current = false;
+                recordBehaviouralEvent(accountId, {
+                  eventType: 'VIDEO_RESUME',
+                  videoId,
+                  channelId: currentVideo?.channelId,
+                  channelTitle: currentVideo?.channelTitle,
+                  contentType: 'REGULAR',
+                  sourceShelf: 'player_active',
+                });
               }
             } else if (event.data === 2) {
               isPlayingRef.current = false;
               setIsPlaying(false);
+              wasPausedRef.current = true;
+              recordBehaviouralEvent(accountId, {
+                eventType: 'VIDEO_PAUSE',
+                videoId,
+                channelId: currentVideo?.channelId,
+                channelTitle: currentVideo?.channelTitle,
+                contentType: 'REGULAR',
+                sourceShelf: 'player_active',
+              });
               if (timeInterval) {
                 clearInterval(timeInterval);
                 timeInterval = null;
@@ -201,6 +258,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
                   surface: 'long_form',
                   dwellSeconds: dwellSecondsRef.current,
                   completionRate: 1.0,
+                });
+                recordBehaviouralEvent(accountId, {
+                  eventType: 'VIDEO_COMPLETED',
+                  videoId,
+                  channelId: currentVideo?.channelId,
+                  channelTitle: currentVideo?.channelTitle,
+                  duration: duration || 0,
+                  watchedDuration: dwellSecondsRef.current,
+                  playbackPercentage: 100,
+                  contentType: 'REGULAR',
+                  sourceShelf: 'player_active',
                 });
               }
               // Video ended, reset position to start
@@ -241,12 +309,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
       isMounted = false;
       if (timeInterval) clearInterval(timeInterval);
 
-      // Skip detection: Video was started, never reached 85% completion, and was abandoned in <= 10s
+      // Skip/Abandonment detection: Video was started, never reached 85% completion, and was abandoned in <= 15s
       if (
         hasStartedRef.current &&
         !hasCompletedRef.current &&
         dwellSecondsRef.current > 0 &&
-        dwellSecondsRef.current <= 10
+        dwellSecondsRef.current <= 15
       ) {
         recordTelemetryEvent(accountId, {
           eventType: 'skip',
@@ -255,6 +323,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ videoId, onEnded }) =>
           channelTitle: currentVideo?.channelTitle,
           surface: 'long_form',
           dwellSeconds: dwellSecondsRef.current,
+        });
+        recordBehaviouralEvent(accountId, {
+          eventType: 'VIDEO_ABANDONED',
+          videoId,
+          channelId: currentVideo?.channelId,
+          channelTitle: currentVideo?.channelTitle,
+          watchedDuration: dwellSecondsRef.current,
+          contentType: 'REGULAR',
+          sourceShelf: 'player_active',
         });
       }
     };

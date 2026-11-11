@@ -14,6 +14,7 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
       subscriptionBoost: 0,
       channelAffinityBoost: 0,
       categoryAffinityBoost: 0,
+      sessionBoost: 0,
       reasons: ['Marked as not interested'],
     };
   }
@@ -25,6 +26,7 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
       subscriptionBoost: 0,
       channelAffinityBoost: 0,
       categoryAffinityBoost: 0,
+      sessionBoost: 0,
       reasons: ['Channel hidden by user'],
     };
   }
@@ -80,7 +82,30 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     }
   }
 
-  // 6. Recency Boost
+  // 6. Session Intelligence & Short-Term Adaptation
+  let sessionBoost = 0;
+  if (video.channelId && profile.shortTermChannelAffinity?.[video.channelId]) {
+    const shortTermAff = profile.shortTermChannelAffinity[video.channelId];
+    if (shortTermAff > 0) {
+      sessionBoost += Math.min(15, Math.round(shortTermAff * 3));
+      reasons.push('Active in current session');
+    }
+  }
+  if (video.id && profile.replayedVideoIds?.has(video.id)) {
+    sessionBoost += 12;
+    reasons.push('Previously replayed');
+  }
+  if (sessionBoost > 0) {
+    score += sessionBoost;
+  }
+
+  // 7. Negative Engagement Penalties (abandoned or skipped early)
+  if (video.id && profile.abandonedVideoIds?.has(video.id)) {
+    score -= 25;
+    reasons.push('Skipped or abandoned earlier');
+  }
+
+  // 8. Recency Boost
   if (video.publishedAt) {
     try {
       const pubTime = new Date(video.publishedAt).getTime();
@@ -99,13 +124,13 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     }
   }
 
-  // 7. Already Watched Penalty (downweight to encourage discovery of new gems)
+  // 9. Already Watched Penalty (downweight to encourage discovery of new gems)
   if (profile.watchedVideoIds.has(video.id)) {
     score -= 40;
     reasons.push('Previously watched');
   }
 
-  // 8. Small deterministic hash jitter for tie-breaking
+  // 10. Small deterministic hash jitter for tie-breaking
   let hash = 0;
   for (let i = 0; i < video.id.length; i++) {
     hash = (hash << 5) - hash + video.id.charCodeAt(i);
@@ -121,6 +146,7 @@ export function scoreVideo(video: Video, profile: UserInterestProfile): ScoredVi
     subscriptionBoost,
     channelAffinityBoost,
     categoryAffinityBoost,
+    sessionBoost,
     reasons,
   };
 }
@@ -131,4 +157,3 @@ export function rankVideos(videos: Video[], profile: UserInterestProfile): Score
     .filter((sv) => sv.score > -Infinity)
     .sort((a, b) => b.score - a.score);
 }
-

@@ -131,10 +131,29 @@ export function getRecommendationAnalytics(accountId?: string | null): Recommend
   const dwells: number[] = [];
 
   for (const event of events) {
-    if (event.eventType === 'impression') impressions++;
-    if (event.eventType === 'click' || event.eventType === 'watch_start') clicks++;
-    if (event.eventType === 'watch_complete') completions++;
-    if (event.eventType === 'skip') skips++;
+    if (event.eventType === 'impression' || event.eventType === 'VIDEO_IMPRESSION') impressions++;
+    if (
+      event.eventType === 'click' ||
+      event.eventType === 'watch_start' ||
+      event.eventType === 'VIDEO_CLICK' ||
+      event.eventType === 'VIDEO_PLAY'
+    ) {
+      clicks++;
+    }
+    if (
+      event.eventType === 'watch_complete' ||
+      event.eventType === 'VIDEO_COMPLETED' ||
+      event.eventType === 'SHORTS_COMPLETED'
+    ) {
+      completions++;
+    }
+    if (
+      event.eventType === 'skip' ||
+      event.eventType === 'VIDEO_ABANDONED' ||
+      event.eventType === 'SHORTS_SWIPE_AWAY'
+    ) {
+      skips++;
+    }
     if (typeof event.dwellSeconds === 'number' && event.dwellSeconds > 0) {
       dwells.push(event.dwellSeconds);
     }

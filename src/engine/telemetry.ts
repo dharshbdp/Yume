@@ -1,4 +1,23 @@
 import { Category } from '../types';
+import {
+  BehaviouralEvent,
+  BehaviouralEventType,
+  recordBehaviouralEvent,
+  loadBehaviouralEvents,
+  clearBehaviouralEvents,
+  mapLegacyEventType,
+  getActiveSessionId,
+  getBehaviouralStorageKey,
+} from './behaviouralEvents';
+import {
+  analyzeSession,
+  computeAggregateBehaviouralMetrics,
+  SessionInterestSummary,
+  AggregateBehaviouralMetrics,
+} from './sessionIntelligence';
+
+export * from './behaviouralEvents';
+export * from './sessionIntelligence';
 
 export type TelemetryEventType =
   | 'impression'
@@ -7,7 +26,8 @@ export type TelemetryEventType =
   | 'watch_progress'
   | 'watch_complete'
   | 'skip'
-  | 'replay';
+  | 'replay'
+  | BehaviouralEventType;
 
 export interface TelemetryEvent {
   id: string;
@@ -48,10 +68,34 @@ export function computeExponentialDecay(
 }
 
 export function loadTelemetryEvents(accountId?: string | null): TelemetryEvent[] {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return [];
+  }
+
   try {
     const key = getTelemetryStorageKey(accountId);
     const raw = localStorage.getItem(key);
-    if (!raw) return [];
+    if (!raw) {
+      // Fallback: check behavioural events
+      const bEvents = loadBehaviouralEvents(accountId);
+      if (bEvents.length > 0) {
+        return bEvents.map((b) => ({
+          id: b.eventId,
+          eventType: b.eventType,
+          videoId: b.videoId || '',
+          channelId: b.channelId,
+          channelTitle: b.channelTitle,
+          category: b.category,
+          surface: b.contentType === 'SHORT' ? 'shorts' : 'long_form',
+          dwellSeconds: b.watchedDuration,
+          durationSeconds: b.duration,
+          progressSeconds: b.watchedDuration,
+          completionRate: typeof b.playbackPercentage === 'number' ? b.playbackPercentage / 100 : undefined,
+          timestamp: b.timestamp,
+        }));
+      }
+      return [];
+    }
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
@@ -61,6 +105,10 @@ export function loadTelemetryEvents(accountId?: string | null): TelemetryEvent[]
 }
 
 export function saveTelemetryEvents(accountId: string | null | undefined, events: TelemetryEvent[]): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return;
+  }
+
   try {
     const key = getTelemetryStorageKey(accountId);
     // Keep most recent events within buffer boundary
@@ -84,13 +132,40 @@ export function recordTelemetryEvent(
   const existing = loadTelemetryEvents(accountId);
   existing.push(event);
   saveTelemetryEvents(accountId, existing);
+
+  // Synchronize to unified behavioural events bus
+  try {
+    const canonicalType = mapLegacyEventType(String(eventData.eventType));
+    recordBehaviouralEvent(accountId, {
+      eventType: canonicalType,
+      videoId: eventData.videoId,
+      channelId: eventData.channelId,
+      channelTitle: eventData.channelTitle,
+      category: eventData.category,
+      duration: eventData.durationSeconds,
+      watchedDuration: eventData.dwellSeconds || eventData.progressSeconds,
+      playbackPercentage:
+        typeof eventData.completionRate === 'number'
+          ? Math.round(eventData.completionRate * 100)
+          : undefined,
+      contentType: eventData.surface === 'shorts' ? 'SHORT' : 'REGULAR',
+      sourceShelf: 'telemetry_bridge',
+    });
+  } catch {
+    // Non-blocking sync
+  }
+
   return event;
 }
 
 export function clearTelemetryEvents(accountId?: string | null): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return;
+  }
   try {
     const key = getTelemetryStorageKey(accountId);
     localStorage.removeItem(key);
+    clearBehaviouralEvents(accountId);
   } catch (err) {
     console.warn('[Telemetry] Failed to clear telemetry events:', err);
   }
@@ -101,72 +176,96 @@ export interface TelemetryAffinities {
   categoryAdjustments: Record<string, number>;
   completedVideoIds: Set<string>;
   skippedVideoIds: Set<string>;
+  replayedVideoIds: Set<string>;
+  shortTermBoosts?: {
+    channels: Record<string, number>;
+    categories: Record<string, number>;
+  };
 }
 
 /**
- * Aggregates behavioral telemetry events into decayed affinity modifiers
+ * Aggregates behavioral telemetry events into decayed affinity modifiers.
+ * Supports both legacy telemetry event types and unified behavioural event types.
  */
 export function computeTelemetryAffinities(
-  events: TelemetryEvent[],
+  events: (TelemetryEvent | BehaviouralEvent)[],
   now: number = Date.now()
 ): TelemetryAffinities {
   const channelAdjustments: Record<string, number> = {};
   const categoryAdjustments: Record<string, number> = {};
   const completedVideoIds = new Set<string>();
   const skippedVideoIds = new Set<string>();
+  const replayedVideoIds = new Set<string>();
 
-  for (const event of events) {
+  for (const rawEvent of events) {
+    const event = rawEvent as any;
     const decay = computeExponentialDecay(event.timestamp, 7, now);
     const chId = event.channelId;
     const cat = event.category;
+    const vId = event.videoId;
+    const type = event.eventType;
 
-    switch (event.eventType) {
-      case 'watch_complete': {
-        completedVideoIds.add(event.videoId);
+    // 1. Completion Signals
+    if (type === 'watch_complete' || type === 'VIDEO_COMPLETED' || type === 'SHORTS_COMPLETED') {
+      if (vId) completedVideoIds.add(vId);
+      if (chId) {
+        channelAdjustments[chId] = (channelAdjustments[chId] || 0) + 3.0 * decay;
+      }
+      if (cat && cat !== 'All') {
+        categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + 2.0 * decay;
+      }
+    }
+    // 2. Replay Signals
+    else if (type === 'replay' || type === 'VIDEO_REPLAYED' || type === 'SHORTS_REPLAYED') {
+      if (vId) replayedVideoIds.add(vId);
+      if (chId) {
+        channelAdjustments[chId] = (channelAdjustments[chId] || 0) + 4.0 * decay;
+      }
+      if (cat && cat !== 'All') {
+        categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + 2.5 * decay;
+      }
+    }
+    // 3. Negative Abandonment / Skip Signals
+    else if (type === 'skip' || type === 'VIDEO_ABANDONED' || type === 'SHORTS_SWIPE_AWAY') {
+      if (vId) skippedVideoIds.add(vId);
+      if (chId) {
+        channelAdjustments[chId] = (channelAdjustments[chId] || 0) - 1.2 * decay;
+      }
+      if (cat && cat !== 'All') {
+        categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) - 0.8 * decay;
+      }
+    }
+    // 4. Explicit Likes
+    else if (type === 'VIDEO_LIKED') {
+      if (chId) {
+        channelAdjustments[chId] = (channelAdjustments[chId] || 0) + 2.5 * decay;
+      }
+      if (cat && cat !== 'All') {
+        categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + 1.5 * decay;
+      }
+    }
+    // 5. Explicit Dislikes
+    else if (type === 'VIDEO_DISLIKED') {
+      if (vId) skippedVideoIds.add(vId);
+      if (chId) {
+        channelAdjustments[chId] = (channelAdjustments[chId] || 0) - 3.5 * decay;
+      }
+      if (cat && cat !== 'All') {
+        categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) - 2.0 * decay;
+      }
+    }
+    // 6. High Dwell Progress
+    else if (type === 'watch_progress' || type === 'VIDEO_PROGRESS') {
+      const dwell = event.dwellSeconds || event.watchedDuration || 0;
+      if (dwell >= 60) {
+        const dwellBoost = Math.min(1.5, (dwell / 180) * decay);
         if (chId) {
-          channelAdjustments[chId] = (channelAdjustments[chId] || 0) + 3.0 * decay;
+          channelAdjustments[chId] = (channelAdjustments[chId] || 0) + dwellBoost;
         }
         if (cat && cat !== 'All') {
-          categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + 2.0 * decay;
+          categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + dwellBoost * 0.5;
         }
-        break;
       }
-      case 'replay': {
-        if (chId) {
-          channelAdjustments[chId] = (channelAdjustments[chId] || 0) + 4.0 * decay;
-        }
-        if (cat && cat !== 'All') {
-          categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + 2.5 * decay;
-        }
-        break;
-      }
-      case 'skip': {
-        skippedVideoIds.add(event.videoId);
-        if (chId) {
-          // Penalize channel slightly (-1.2 * decay)
-          channelAdjustments[chId] = (channelAdjustments[chId] || 0) - 1.2 * decay;
-        }
-        if (cat && cat !== 'All') {
-          categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) - 0.8 * decay;
-        }
-        break;
-      }
-      case 'watch_progress': {
-        // High dwell (> 60s) awards incremental affinity
-        const dwell = event.dwellSeconds || 0;
-        if (dwell >= 60) {
-          const dwellBoost = Math.min(1.5, (dwell / 180) * decay);
-          if (chId) {
-            channelAdjustments[chId] = (channelAdjustments[chId] || 0) + dwellBoost;
-          }
-          if (cat && cat !== 'All') {
-            categoryAdjustments[cat] = (categoryAdjustments[cat] || 0) + dwellBoost * 0.5;
-          }
-        }
-        break;
-      }
-      default:
-        break;
     }
   }
 
@@ -175,6 +274,6 @@ export function computeTelemetryAffinities(
     categoryAdjustments,
     completedVideoIds,
     skippedVideoIds,
+    replayedVideoIds,
   };
 }
-

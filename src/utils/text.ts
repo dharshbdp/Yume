@@ -41,3 +41,4 @@ export function truncateText(text: string, maxLength: number): string {
   const lastSpace = trimmed.lastIndexOf(' ');
   return lastSpace > 0 ? `${trimmed.substring(0, lastSpace)}…` : `${trimmed}…`;
 }
+

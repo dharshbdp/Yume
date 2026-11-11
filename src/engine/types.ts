@@ -1,4 +1,5 @@
 import { Video, WatchHistoryItem, Category } from '../types';
+import { SessionInterestSummary, AggregateBehaviouralMetrics } from './sessionIntelligence';
 
 export interface UserInterestProfile {
   accountId: string; // 'guest' or Google User ID
@@ -10,6 +11,12 @@ export interface UserInterestProfile {
   notInterestedVideoIds: Set<string>;
   hiddenChannelIds: Set<string>;
   boostedKeywords: Set<string>;
+  abandonedVideoIds: Set<string>;
+  replayedVideoIds: Set<string>;
+  completedVideoIds: Set<string>;
+  shortTermChannelAffinity: Record<string, number>;
+  shortTermCategoryAffinity: Record<string, number>;
+  sessionSummary?: SessionInterestSummary;
   lastUpdated: number;
 }
 
@@ -27,6 +34,7 @@ export interface ScoredVideo {
   subscriptionBoost: number;
   channelAffinityBoost: number;
   categoryAffinityBoost: number;
+  sessionBoost?: number;
   reasons: string[];
 }
 
@@ -37,6 +45,7 @@ export interface VideoProvenance {
   subscriptionBoost: number;
   channelAffinityBoost: number;
   categoryAffinityBoost: number;
+  sessionBoost?: number;
   reasons: string[];
 }
 
@@ -64,7 +73,8 @@ export interface RecommendationSections {
   provenance?: Record<string, VideoProvenance>;
   subscriptionsCount?: number;
   distribution?: CandidateDistributionDiagnostics;
+  sessionSummary?: SessionInterestSummary;
+  behaviouralMetrics?: AggregateBehaviouralMetrics;
 }
 
 export type FeedbackAction = 'not_interested' | 'more_like_this' | 'hide_channel';
-
