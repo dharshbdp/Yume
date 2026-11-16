@@ -6,6 +6,16 @@ function apiDevMiddleware(): Plugin {
     name: 'yume-api-middleware',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        // Normalize 127.0.0.1 to localhost so cookies & storage stay unified
+        const hostHeader = req.headers.host || '';
+        if (hostHeader.startsWith('127.0.0.1')) {
+          const port = hostHeader.split(':')[1] || '3000';
+          res.statusCode = 307;
+          res.setHeader('Location', `http://localhost:${port}${req.url || '/'}`);
+          res.end();
+          return;
+        }
+
         if (req.url && req.url.startsWith('/api/')) {
           console.log(`[API Request] ${req.method} ${req.url}`);
           try {
@@ -32,7 +42,7 @@ export default defineConfig({
   plugins: [react(), apiDevMiddleware()],
   server: {
     port: 3000,
-    host: true,
+    host: '0.0.0.0',
     watch: {
       ignored: ['**/*.crdownload', '**/*.tmp'],
     },

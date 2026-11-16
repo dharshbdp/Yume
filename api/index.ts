@@ -15,6 +15,7 @@ import ytSubscriptionsFeed from './youtube/subscriptions-feed';
 import ytSearch from './youtube/search';
 import ytSuggest from './youtube/suggest';
 import ytComments from './youtube/comments';
+import ytVideoDetails from './youtube/video-details';
 import behaviouralSync from './behavioural/sync';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -54,6 +55,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return ytChannel(req, res);
     case '/api/youtube/comments':
       return ytComments(req, res);
+    case '/api/youtube/video-details':
+      return ytVideoDetails(req, res);
     case '/api/behavioural/sync':
       return behaviouralSync(req, res);
     default:

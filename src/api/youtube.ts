@@ -401,140 +401,94 @@ export async function fetchSearchSuggestions(query: string): Promise<string[]> {
 
 // 3. Fetch single video details (100% accurate metadata guaranteed)
 export async function fetchVideoDetails(videoId: string): Promise<Video> {
-  const apiKey = getApiKey();
-  const catalogMatch = MOCK_VIDEOS.find((v) => v.id === videoId);
+  const live = await fetchLiveVideoDetails(videoId);
+  if (live) {
+    return {
+      id: live.id,
+      title: live.title,
+      description: live.description,
+      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      channelId: live.channelId || 'youtube_creator',
+      channelTitle: live.channelTitle || 'YouTube Creator',
+      channelThumbnailUrl: live.channelThumbnailUrl,
+      publishedAt: live.publishedAt,
+      viewCount: live.viewCount,
+      likeCount: live.likeCount,
+    };
+  }
 
+  const catalogMatch = MOCK_VIDEOS.find((v) => v.id === videoId);
   if (catalogMatch) return catalogMatch;
 
-  if (!apiKey) {
-    // Use oEmbed to get authentic title and author
-    const oembed = await fetchOEmbedMetadata(videoId);
-    if (oembed && oembed.title) {
-      return {
-        id: videoId,
-        title: oembed.title,
-        description: oembed.description || '',
-        thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        channelId: 'youtube_creator',
-        channelTitle: oembed.channelTitle || 'YouTube Creator',
-        publishedAt: new Date().toISOString(),
-      };
-    }
-
-    return {
-      id: videoId,
-      title: 'YouTube Video',
-      description: 'Streamed via Yume editorial client.',
-      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      channelId: 'youtube_creator',
-      channelTitle: 'YouTube Creator',
-      publishedAt: new Date().toISOString(),
-    };
-  }
-
-  try {
-    const url = `${BASE_URL}/videos?part=snippet,contentDetails,statistics&id=${videoId}&key=${apiKey}`;
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch video: ${res.statusText}`);
-    }
-
-    recordQuotaConsumption(1);
-    const data = await res.json();
-    const item = data.items?.[0];
-    if (!item) {
-      throw new Error('Video not found');
-    }
-
-    return {
-      id: item.id,
-      title: item.snippet.title,
-      description: item.snippet.description,
-      thumbnailUrl:
-        item.snippet.thumbnails.maxres?.url ||
-        item.snippet.thumbnails.high?.url ||
-        item.snippet.thumbnails.medium?.url ||
-        `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`,
-      channelId: item.snippet.channelId,
-      channelTitle: item.snippet.channelTitle,
-      publishedAt: item.snippet.publishedAt,
-      duration: formatDuration(item.contentDetails?.duration),
-      viewCount: formatViews(item.statistics?.viewCount),
-      likeCount: formatViews(item.statistics?.likeCount),
-    };
-  } catch (err) {
-    console.warn('Video details fetch error, using oEmbed fallback:', err);
-    const oembed = await fetchOEmbedMetadata(videoId);
-    return {
-      id: videoId,
-      title: oembed?.title || 'YouTube Video',
-      description: 'Streamed via Yume editorial client.',
-      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      channelId: 'youtube_creator',
-      channelTitle: oembed?.channelTitle || 'YouTube Creator',
-      publishedAt: new Date().toISOString(),
-    };
-  }
+  const oembed = await fetchOEmbedMetadata(videoId);
+  return {
+    id: videoId,
+    title: oembed?.title || 'YouTube Video',
+    description: oembed?.description || 'Streamed via Yume editorial client.',
+    thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    channelId: 'youtube_creator',
+    channelTitle: oembed?.channelTitle || 'YouTube Creator',
+    publishedAt: new Date().toISOString(),
+  };
 }
 
 // 4. Fetch related videos
 export async function fetchRelatedVideos(currentVideoId: string, titleHint?: string): Promise<Video[]> {
-  const apiKey = getApiKey();
-
-  // If no API key, use live search proxy for authentic related videos
-  if (!apiKey) {
-    const searchQuery = titleHint ? titleHint.slice(0, 45) : 'recommended video';
-    try {
-      const searchRes = await searchVideos(searchQuery, { type: 'video', duration: 'any' });
-      const related = (searchRes.videos || []).filter((v) => v.id !== currentVideoId);
-      if (related.length > 0) {
-        return related.slice(0, 8);
-      }
-    } catch {
-      // Fall through to catalog fallback
+  try {
+    // 1. YouTube's genuine live recommendation pipeline via /api/youtube/video-details
+    const details = await fetchLiveVideoDetails(currentVideoId);
+    if (details && details.relatedVideos && details.relatedVideos.length > 0) {
+      return details.relatedVideos.slice(0, 12);
     }
-    const remaining = MOCK_VIDEOS.filter((v) => v.id !== currentVideoId);
-    return remaining.slice(0, 8);
+  } catch (err) {
+    console.warn('[YouTube API] Live related videos fetch error:', err);
   }
 
+  // 2. Fallback: Search proxy using title hint
+  const searchQuery = titleHint ? titleHint.slice(0, 45) : 'recommended video';
   try {
-    const searchQuery = titleHint ? titleHint.slice(0, 40) : 'recommended video';
-    const params = new URLSearchParams({
-      part: 'snippet',
-      maxResults: '8',
-      q: searchQuery,
-      type: 'video',
-      videoEmbeddable: 'true',
-      key: apiKey,
-    });
-
-    const res = await fetch(`${BASE_URL}/search?${params.toString()}`);
-    if (!res.ok) {
-      return MOCK_VIDEOS.filter((v) => v.id !== currentVideoId).slice(0, 8);
+    const searchRes = await searchVideos(searchQuery, { type: 'video', duration: 'any' });
+    const related = (searchRes.videos || []).filter((v) => v.id !== currentVideoId);
+    if (related.length > 0) {
+      return related.slice(0, 10);
     }
+  } catch {
+    // Fall through
+  }
 
-    recordQuotaConsumption(100);
+  const remaining = MOCK_VIDEOS.filter((v) => v.id !== currentVideoId);
+  return remaining.slice(0, 8);
+}
+
+export interface VideoDetailedInfo {
+  id: string;
+  title: string;
+  description: string;
+  viewCount: string;
+  rawViewCount: number;
+  likeCount: string;
+  rawLikeCount: number;
+  channelId: string;
+  channelTitle: string;
+  channelThumbnailUrl?: string;
+  subscriberCount?: string;
+  publishedAt: string;
+  relatedVideos: Video[];
+}
+
+/**
+ * Fetch genuine YouTube live video details (exact viewCount, real likeCount, full description, author metadata)
+ */
+export async function fetchLiveVideoDetails(videoId: string): Promise<VideoDetailedInfo | null> {
+  if (!videoId) return null;
+  try {
+    const res = await fetch(`/api/youtube/video-details?videoId=${encodeURIComponent(videoId)}`);
+    if (!res.ok) return null;
     const data = await res.json();
-    const rawVideos: Video[] = (data.items || [])
-      .filter((item: any) => item.id.videoId !== currentVideoId)
-      .map((item: any) => ({
-        id: item.id.videoId,
-        title: item.snippet.title,
-        description: item.snippet.description,
-        thumbnailUrl:
-          item.snippet.thumbnails.maxres?.url ||
-          item.snippet.thumbnails.high?.url ||
-          item.snippet.thumbnails.medium?.url ||
-          `https://i.ytimg.com/vi/${item.id.videoId}/hqdefault.jpg`,
-        channelId: item.snippet.channelId,
-        channelTitle: item.snippet.channelTitle,
-        publishedAt: item.snippet.publishedAt,
-      }));
-
-    return enrichVideoDetails(rawVideos, apiKey);
+    return data.details || null;
   } catch (err) {
-    console.warn('Related videos fetch error:', err);
-    return MOCK_VIDEOS.filter((v) => v.id !== currentVideoId).slice(0, 8);
+    console.warn('[YouTube API] Error fetching video details:', err);
+    return null;
   }
 }
 

@@ -23,6 +23,8 @@ import {
   formatPublishedDate, 
   fetchChannelInfo, 
   fetchVideoComments, 
+  fetchLiveVideoDetails,
+  VideoDetailedInfo,
   CommentItem 
 } from '../../api/youtube';
 import { Video } from '../../types';
@@ -34,6 +36,27 @@ interface PlayerSheetProps {
 }
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
+
+function parseCount(text?: string): number {
+  if (!text) return 0;
+  const cleaned = text.trim().toUpperCase().replace(/,/g, '').replace(/VIEWS?/i, '').replace(/LIKES?/i, '').trim();
+  if (cleaned.endsWith('B')) return Math.round(parseFloat(cleaned) * 1_000_000_000);
+  if (cleaned.endsWith('M')) return Math.round(parseFloat(cleaned) * 1_000_000);
+  if (cleaned.endsWith('K')) return Math.round(parseFloat(cleaned) * 1_000);
+  const num = parseInt(cleaned, 10);
+  return isNaN(num) ? 0 : num;
+}
+
+function formatLikeCount(count: number): string {
+  if (count <= 0) return 'Like';
+  if (count >= 1_000_000_000) return `${(count / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (count >= 1_000) {
+    const k = count / 1_000;
+    return k >= 10 ? `${Math.round(k)}K` : `${k.toFixed(1).replace(/\.0$/, '')}K`;
+  }
+  return `${count.toLocaleString()}`;
+}
 
 export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
   const { 
@@ -62,7 +85,10 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
 
-  // Channel avatar state
+  // Live video details (exact view count, creator's real like count, full description)
+  const [videoDetails, setVideoDetails] = useState<VideoDetailedInfo | null>(null);
+
+  // Channel avatar & subscriber state
   const [channelAvatarUrl, setChannelAvatarUrl] = useState<string>('');
   const [channelSubscribers, setChannelSubscribers] = useState<string>('');
 
@@ -79,18 +105,37 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [loadingComments, setLoadingComments] = useState<boolean>(false);
 
-  // Dynamic channel avatar resolution
+  // Reset & fetch live details when video changes
   useEffect(() => {
     if (!currentVideo) return;
     let isMounted = true;
 
-    // Use currentVideo.channelThumbnailUrl if provided
-    if (currentVideo.channelThumbnailUrl) {
-      setChannelAvatarUrl(currentVideo.channelThumbnailUrl);
-    } else {
-      setChannelAvatarUrl('');
-    }
+    setDescriptionExpanded(false);
+    setShowSpeedMenu(false);
+    setPlaybackRate(1);
+    setVideoDetails(null);
 
+    // Initial avatar from video object
+    setChannelAvatarUrl(currentVideo.channelThumbnailUrl || '');
+    setChannelSubscribers('');
+
+    // Fetch live video details (live view count, creator like count, full multi-line description, and related videos)
+    fetchLiveVideoDetails(currentVideo.id).then((details) => {
+      if (isMounted && details) {
+        setVideoDetails(details);
+        if (details.channelThumbnailUrl) {
+          setChannelAvatarUrl(details.channelThumbnailUrl);
+        }
+        if (details.subscriberCount) {
+          setChannelSubscribers(details.subscriberCount);
+        }
+        if (details.relatedVideos && details.relatedVideos.length > 0) {
+          setRelatedVideos(details.relatedVideos);
+        }
+      }
+    });
+
+    // Resolve channel avatar if still missing
     if (currentVideo.channelId) {
       fetchChannelInfo(currentVideo.channelId).then((info) => {
         if (isMounted && info) {
@@ -110,18 +155,9 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
       });
     }
 
-    return () => {
-      isMounted = false;
-    };
-  }, [currentVideo?.id, currentVideo?.channelId, currentVideo?.channelThumbnailUrl]);
-
-  // Load comments
-  useEffect(() => {
-    if (!currentVideo) return;
-    let isMounted = true;
+    // Fetch genuine comments
     setLoadingComments(true);
     setComments([]);
-
     fetchVideoComments(currentVideo.id)
       .then((items) => {
         if (isMounted) {
@@ -133,32 +169,23 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
         if (isMounted) setLoadingComments(false);
       });
 
-    return () => {
-      isMounted = false;
-    };
-  }, [currentVideo?.id]);
-
-  useEffect(() => {
-    if (!currentVideo) return;
-    let isCancelled = false;
-    setDescriptionExpanded(false);
-    setShowSpeedMenu(false);
-    setPlaybackRate(1);
-
+    // Fetch related videos (fallback/complementary)
     setLoadingRelated(true);
     fetchRelatedVideos(currentVideo.id, currentVideo.title)
       .then((videos) => {
-        if (!isCancelled) {
-          setRelatedVideos(videos);
+        if (isMounted) {
+          if (videos.length > 0) {
+            setRelatedVideos((prev) => (prev.length > 0 ? prev : videos));
+          }
           setLoadingRelated(false);
         }
       })
       .catch(() => {
-        if (!isCancelled) setLoadingRelated(false);
+        if (isMounted) setLoadingRelated(false);
       });
 
     return () => {
-      isCancelled = true;
+      isMounted = false;
     };
   }, [currentVideo?.id]);
 
@@ -321,29 +348,56 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
     }
   };
 
-  const formattedLikeText = currentVideo.likeCount || (userLiked ? '1' : 'Like');
+  // Like count display: retains creator's real like count from YouTube
+  const creatorLikeCountStr = videoDetails?.likeCount || currentVideo.likeCount || '';
+  const creatorRawLikes = videoDetails?.rawLikeCount || parseCount(creatorLikeCountStr);
+
+  let formattedLikeText = creatorLikeCountStr || 'Like';
+  if (userLiked) {
+    if (creatorRawLikes > 0) {
+      formattedLikeText = formatLikeCount(creatorRawLikes + 1);
+    } else if (creatorLikeCountStr) {
+      formattedLikeText = creatorLikeCountStr;
+    } else {
+      formattedLikeText = 'Like';
+    }
+  } else {
+    if (creatorLikeCountStr) {
+      formattedLikeText = creatorLikeCountStr;
+    } else if (creatorRawLikes > 0) {
+      formattedLikeText = formatLikeCount(creatorRawLikes);
+    } else {
+      formattedLikeText = 'Like';
+    }
+  }
+
+  // Exact view count from live YouTube player
+  const displayViewCount = videoDetails?.viewCount || currentVideo.viewCount || '';
+
+  // Full description from YouTube player
+  const displayDescription = videoDetails?.description || currentVideo.description || '';
 
   // Video info and action section
   const renderVideoMetadata = () => (
     <div className="px-3.5 sm:px-4 lg:px-0 space-y-3.5">
       <div>
         <h1 className="text-[15px] sm:text-xl font-semibold text-[#F2F2F2] leading-snug">
-          {currentVideo.title}
+          {videoDetails?.title || currentVideo.title}
         </h1>
 
         <div className="flex items-center gap-2 mt-1.5 text-xs text-[#A0A0A0]">
-          {currentVideo.viewCount && (
-            <span className="flex items-center gap-1">
+          {displayViewCount && (
+            <span className="flex items-center gap-1 font-medium text-[#F2F2F2]/90">
               <Eye className="w-3.5 h-3.5 text-[#A0A0A0]/70" />
-              {currentVideo.viewCount}
+              {displayViewCount}
             </span>
           )}
-          {currentVideo.publishedAt && (
+          {(videoDetails?.publishedAt || currentVideo.publishedAt) && (
             <>
               <span className="text-[#333333]">•</span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-[#A0A0A0]/70" />
-                {formatPublishedDate(currentVideo.publishedAt)}
+                {formatPublishedDate(videoDetails?.publishedAt || currentVideo.publishedAt)}
               </span>
             </>
           )}
@@ -468,33 +522,47 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
           </div>
           <div className="min-w-0">
             <h3 className="text-xs sm:text-sm font-semibold text-[#F2F2F2] truncate">
-              {currentVideo.channelTitle}
+              {videoDetails?.channelTitle || currentVideo.channelTitle}
             </h3>
             <p className="text-[10px] text-[#A0A0A0]">{channelSubscribers || 'Creator'}</p>
           </div>
         </div>
       </div>
 
-      {/* Expandable Description Box */}
-      {currentVideo.description && (
+      {/* Expandable Description Box with Full Content */}
+      {displayDescription && (
         <div
           onClick={() => setDescriptionExpanded(!descriptionExpanded)}
           className="bg-[#222222] border border-[#2e2e2e] rounded-xl p-3 text-xs cursor-pointer hover:border-[#383838] transition-colors"
         >
+          <div className="flex items-center gap-2 mb-1.5 text-[11px] font-medium text-[#F2F2F2]">
+            <span>{displayViewCount || 'Video details'}</span>
+            <span>•</span>
+            <span>{formatPublishedDate(videoDetails?.publishedAt || currentVideo.publishedAt)}</span>
+          </div>
+
           <p
-            className={`text-[#A0A0A0] leading-relaxed whitespace-pre-line text-xs ${
+            className={`text-[#D0D0D0] leading-relaxed whitespace-pre-line text-xs ${
               descriptionExpanded ? '' : 'line-clamp-2'
             }`}
           >
-            {currentVideo.description}
+            {displayDescription}
           </p>
-          <button className="mt-1.5 text-xs font-semibold text-[#FF5F1F] hover:underline">
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDescriptionExpanded(!descriptionExpanded);
+            }}
+            className="mt-2 text-xs font-semibold text-[#FF5F1F] hover:underline inline-block"
+          >
             {descriptionExpanded ? 'Show less' : 'Show more'}
           </button>
         </div>
       )}
 
-      {/* Comments Section */}
+      {/* Real YouTube Comments Section */}
       <div className="mt-4 pt-4 border-t border-[#292929] space-y-3">
         <div className="flex items-center gap-2">
           <MessageSquare className="w-4 h-4 text-[#FF5F1F]" />
@@ -554,17 +622,17 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
     </div>
   );
 
-  // Related videos section
+  // Related videos section (uses live YouTube recommendation column)
   const renderRelatedVideos = () => (
     <div className="px-3.5 sm:px-4 lg:px-0 pt-5 lg:pt-0">
       <div className="flex items-center gap-1.5 mb-3">
         <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
         <h3 className="text-xs sm:text-sm font-semibold text-[#F2F2F2] tracking-wider uppercase">
-          Related Editorial
+          Related Videos
         </h3>
       </div>
 
-      {loadingRelated ? (
+      {loadingRelated && relatedVideos.length === 0 ? (
         <div className="space-y-2.5">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="flex gap-3 items-center animate-pulse">
