@@ -6,12 +6,18 @@ interface StorageContextType {
   history: WatchHistoryItem[];
   savedVideos: Video[];
   localPlaylists: LocalPlaylist[];
+  likedVideoIds: Set<string>;
+  dislikedVideoIds: Set<string>;
   addToHistory: (video: Video) => void;
   removeFromHistory: (videoId: string) => void;
   removeFromSaved: (videoId: string) => void;
   clearHistory: () => void;
   toggleSaveVideo: (video: Video) => boolean; // Returns true if now saved, false if unsaved
   isSaved: (videoId: string) => boolean;
+  toggleLikeVideo: (video: Video) => { isLiked: boolean; isDisliked: boolean };
+  toggleDislikeVideo: (video: Video) => { isLiked: boolean; isDisliked: boolean };
+  isLiked: (videoId: string) => boolean;
+  isDisliked: (videoId: string) => boolean;
   savePlaybackPosition: (videoId: string, seconds: number) => void;
   getPlaybackPosition: (videoId: string) => number;
   createPlaylist: (title: string, description?: string) => LocalPlaylist;
@@ -25,6 +31,16 @@ const HISTORY_PREFIX = 'yume_watch_history_';
 const SAVED_PREFIX = 'yume_saved_videos_';
 const POSITIONS_PREFIX = 'yume_playback_positions_';
 const PLAYLISTS_PREFIX = 'yume_playlists_';
+const LIKED_PREFIX = 'yume_liked_videos_';
+const DISLIKED_PREFIX = 'yume_disliked_videos_';
+
+export function getLikedKey(accountId: string): string {
+  return `${LIKED_PREFIX}${accountId}`;
+}
+
+export function getDislikedKey(accountId: string): string {
+  return `${DISLIKED_PREFIX}${accountId}`;
+}
 
 export function getHistoryKey(accountId: string): string {
   return `${HISTORY_PREFIX}${accountId}`;
@@ -120,6 +136,22 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
     )
   );
 
+  const [likedVideoIds, setLikedVideoIds] = useState<Set<string>>(() => {
+    const list = loadStoredArray<string>(
+      getLikedKey(activeAccountId),
+      activeAccountId === 'guest' ? 'yume_liked_videos' : undefined
+    );
+    return new Set(list);
+  });
+
+  const [dislikedVideoIds, setDislikedVideoIds] = useState<Set<string>>(() => {
+    const list = loadStoredArray<string>(
+      getDislikedKey(activeAccountId),
+      activeAccountId === 'guest' ? 'yume_disliked_videos' : undefined
+    );
+    return new Set(list);
+  });
+
   const accountForDataRef = useRef<string>(activeAccountId);
 
   // Dynamically re-hydrate storage state whenever the active Google account switches
@@ -142,11 +174,21 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
         getPlaylistsKey(activeAccountId),
         activeAccountId === 'guest' ? 'yume_playlists' : undefined
       );
+      const loadedLiked = loadStoredArray<string>(
+        getLikedKey(activeAccountId),
+        activeAccountId === 'guest' ? 'yume_liked_videos' : undefined
+      );
+      const loadedDisliked = loadStoredArray<string>(
+        getDislikedKey(activeAccountId),
+        activeAccountId === 'guest' ? 'yume_disliked_videos' : undefined
+      );
 
       setHistory(loadedHistory);
       setSavedVideos(loadedSaved);
       setPositions(loadedPositions);
       setLocalPlaylists(loadedPlaylists);
+      setLikedVideoIds(new Set(loadedLiked));
+      setDislikedVideoIds(new Set(loadedDisliked));
     }
   }, [activeAccountId]);
 
@@ -261,6 +303,90 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const isSaved = (videoId: string): boolean => {
     return savedVideos.some((v) => v.id === videoId);
+  };
+
+  const isLiked = (videoId: string): boolean => {
+    return likedVideoIds.has(videoId);
+  };
+
+  const isDisliked = (videoId: string): boolean => {
+    return dislikedVideoIds.has(videoId);
+  };
+
+  const toggleLikeVideo = (video: Video): { isLiked: boolean; isDisliked: boolean } => {
+    const videoId = video.id;
+    let nextLiked = false;
+    let nextDisliked = false;
+
+    setLikedVideoIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(videoId)) {
+        next.delete(videoId);
+        nextLiked = false;
+      } else {
+        next.add(videoId);
+        nextLiked = true;
+      }
+      try {
+        localStorage.setItem(getLikedKey(activeAccountId), JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
+
+    // If video was disliked, remove dislike
+    setDislikedVideoIds((prev) => {
+      if (prev.has(videoId)) {
+        const next = new Set(prev);
+        next.delete(videoId);
+        nextDisliked = false;
+        try {
+          localStorage.setItem(getDislikedKey(activeAccountId), JSON.stringify(Array.from(next)));
+        } catch {}
+        return next;
+      }
+      nextDisliked = false;
+      return prev;
+    });
+
+    return { isLiked: nextLiked, isDisliked: nextDisliked };
+  };
+
+  const toggleDislikeVideo = (video: Video): { isLiked: boolean; isDisliked: boolean } => {
+    const videoId = video.id;
+    let nextLiked = false;
+    let nextDisliked = false;
+
+    setDislikedVideoIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(videoId)) {
+        next.delete(videoId);
+        nextDisliked = false;
+      } else {
+        next.add(videoId);
+        nextDisliked = true;
+      }
+      try {
+        localStorage.setItem(getDislikedKey(activeAccountId), JSON.stringify(Array.from(next)));
+      } catch {}
+      return next;
+    });
+
+    // If video was liked, remove like
+    setLikedVideoIds((prev) => {
+      if (prev.has(videoId)) {
+        const next = new Set(prev);
+        next.delete(videoId);
+        nextLiked = false;
+        try {
+          localStorage.setItem(getLikedKey(activeAccountId), JSON.stringify(Array.from(next)));
+        } catch {}
+        return next;
+      }
+      nextLiked = false;
+      return prev;
+    });
+
+    return { isLiked: nextLiked, isDisliked: nextDisliked };
   };
 
   const savePlaybackPosition = (videoId: string, seconds: number) => {
@@ -401,12 +527,18 @@ export const StorageProvider: React.FC<{ children: React.ReactNode }> = ({ child
         history,
         savedVideos,
         localPlaylists,
+        likedVideoIds,
+        dislikedVideoIds,
         addToHistory,
         removeFromHistory,
         removeFromSaved,
         clearHistory,
         toggleSaveVideo,
         isSaved,
+        toggleLikeVideo,
+        toggleDislikeVideo,
+        isLiked,
+        isDisliked,
         savePlaybackPosition,
         getPlaybackPosition,
         createPlaylist,

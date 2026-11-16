@@ -176,6 +176,71 @@ export async function fetchTopicDiscoveryCandidates(
   return results;
 }
 
+const subRelatedCache = new Map<string, { timestamp: number; videos: Video[] }>();
+const SUB_RELATED_CACHE_TTL = 15 * 60 * 1000; // 15 minutes
+
+/**
+ * Traverses user's subscribed channels and recent uploads to discover related
+ * videos and similar creators (replicating YouTube's algorithm for the FYP).
+ */
+export async function fetchSubscriptionRelatedCandidates(
+  subscribedUploads: Video[] = []
+): Promise<Video[]> {
+  if (subscribedUploads.length === 0) return [];
+
+  // Group by channel to sample diverse creator subjects
+  const channelMap = new Map<string, { channelTitle: string; recentVideos: Video[] }>();
+  for (const v of subscribedUploads) {
+    if (!v.channelId) continue;
+    if (!channelMap.has(v.channelId)) {
+      channelMap.set(v.channelId, { channelTitle: v.channelTitle, recentVideos: [] });
+    }
+    const entry = channelMap.get(v.channelId)!;
+    if (entry.recentVideos.length < 2) {
+      entry.recentVideos.push(v);
+    }
+  }
+
+  // Sample up to 5 diverse subscribed channels
+  const channels = Array.from(channelMap.values()).slice(0, 5);
+  const candidates: Video[] = [];
+  const now = Date.now();
+
+  for (const ch of channels) {
+    const primaryVid = ch.recentVideos[0];
+    if (!primaryVid) continue;
+
+    const cacheKey = `sub_rel_${primaryVid.id}`;
+    const cached = subRelatedCache.get(cacheKey);
+    if (cached && now - cached.timestamp < SUB_RELATED_CACHE_TTL) {
+      candidates.push(...cached.videos);
+      continue;
+    }
+
+    try {
+      // Extract subject keywords from video title (removing hashtags, pipes, punctuation)
+      const cleanTitle = primaryVid.title
+        .replace(/[|•#\-_:()\[\]]/g, ' ')
+        .split(' ')
+        .filter((w) => w.length > 3)
+        .slice(0, 4)
+        .join(' ');
+
+      const query = cleanTitle.trim().length >= 4 ? cleanTitle : `${ch.channelTitle} videos`;
+      const res = await searchVideos(query, { type: 'video', duration: 'any' });
+
+      // Gather related videos by other creators or in the same genre
+      const related = (res.videos || []).filter((v) => v.id !== primaryVid.id);
+      subRelatedCache.set(cacheKey, { timestamp: now, videos: related });
+      candidates.push(...related.slice(0, 8));
+    } catch {
+      // Ignore transient query failures
+    }
+  }
+
+  return candidates;
+}
+
 export interface CandidateSourceDistribution {
   interestDiscovery: number;
   topicDiscovery: number;

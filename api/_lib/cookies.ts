@@ -34,6 +34,9 @@ export function serializeCookie(name: string, value: string, options: CookieOpti
   let cookie = `${name}=${encodeURIComponent(value)}`;
   if (options.maxAge !== undefined) {
     cookie += `; Max-Age=${options.maxAge}`;
+    // Explicit Expires attribute ensures persistence across browser restarts
+    const expiresDate = new Date(Date.now() + options.maxAge * 1000);
+    cookie += `; Expires=${expiresDate.toUTCString()}`;
   }
   cookie += `; Path=${options.path || '/'}`;
   if (options.domain) {

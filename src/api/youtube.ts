@@ -537,3 +537,46 @@ export async function fetchRelatedVideos(currentVideoId: string, titleHint?: str
     return MOCK_VIDEOS.filter((v) => v.id !== currentVideoId).slice(0, 8);
   }
 }
+
+/**
+ * Fetch YouTube channel profile information, avatar, and metrics.
+ */
+export async function fetchChannelInfo(
+  channelId: string
+): Promise<{ id: string; title: string; avatarUrl: string; subscriberCount?: string } | null> {
+  if (!channelId || channelId === 'unknown_channel' || channelId === 'youtube_creator') return null;
+  try {
+    const res = await fetch(`/api/youtube/channel?id=${encodeURIComponent(channelId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.channel || null;
+  } catch {
+    return null;
+  }
+}
+
+export interface CommentItem {
+  id: string;
+  authorName: string;
+  authorAvatarUrl: string;
+  authorChannelId?: string;
+  text: string;
+  publishedAt: string;
+  likeCount: string;
+  replyCount?: number;
+}
+
+/**
+ * Fetch top comments for a given YouTube video.
+ */
+export async function fetchVideoComments(videoId: string): Promise<CommentItem[]> {
+  if (!videoId) return [];
+  try {
+    const res = await fetch(`/api/youtube/comments?videoId=${encodeURIComponent(videoId)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.comments || [];
+  } catch {
+    return [];
+  }
+}

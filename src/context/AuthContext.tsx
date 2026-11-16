@@ -22,18 +22,38 @@ interface AuthContextType {
   refreshSession: () => Promise<void>;
 }
 
+const CACHED_AUTH_KEY = 'yume_cached_auth';
+
+function getStoredAuth(): { user: GoogleUser | null; accounts: GoogleUser[]; isAuthenticated: boolean } {
+  try {
+    const raw = localStorage.getItem(CACHED_AUTH_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.activeAccount) {
+        return {
+          user: parsed.activeAccount,
+          accounts: parsed.accounts || [parsed.activeAccount],
+          isAuthenticated: true,
+        };
+      }
+    }
+  } catch {}
+  return { user: null, accounts: [], isAuthenticated: false };
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode; onAuthToast?: (message: string) => void }> = ({
   children,
   onAuthToast,
 }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isConfigured, setIsConfigured] = useState<boolean>(false);
+  const initialAuth = getStoredAuth();
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialAuth.isAuthenticated);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialAuth.isAuthenticated);
+  const [isConfigured, setIsConfigured] = useState<boolean>(true);
   const [missingConfig, setMissingConfig] = useState<string[]>([]);
-  const [user, setUser] = useState<GoogleUser | null>(null);
-  const [accounts, setAccounts] = useState<GoogleUser[]>([]);
+  const [user, setUser] = useState<GoogleUser | null>(initialAuth.user);
+  const [accounts, setAccounts] = useState<GoogleUser[]>(initialAuth.accounts);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -43,6 +63,23 @@ export const AuthProvider: React.FC<{ children: ReactNode; onAuthToast?: (messag
       setIsAuthenticated(data.isAuthenticated);
       setUser(data.activeAccount);
       setAccounts(data.accounts || []);
+
+      if (data.isAuthenticated && data.activeAccount) {
+        try {
+          localStorage.setItem(
+            CACHED_AUTH_KEY,
+            JSON.stringify({
+              activeAccount: data.activeAccount,
+              accounts: data.accounts || [],
+              timestamp: Date.now(),
+            })
+          );
+        } catch {}
+      } else {
+        try {
+          localStorage.removeItem(CACHED_AUTH_KEY);
+        } catch {}
+      }
     } catch (err) {
       console.warn('[AuthContext] Session load error:', err);
     } finally {
@@ -89,6 +126,9 @@ export const AuthProvider: React.FC<{ children: ReactNode; onAuthToast?: (messag
   const signOut = async (accountId?: string, all = false) => {
     setIsLoading(true);
     try {
+      try {
+        localStorage.removeItem(CACHED_AUTH_KEY);
+      } catch {}
       await logoutAccountApi(accountId, all);
       await refreshSession();
       onAuthToast?.('Signed out successfully');
@@ -105,6 +145,16 @@ export const AuthProvider: React.FC<{ children: ReactNode; onAuthToast?: (messag
         setUser(updated.activeAccount);
         setAccounts(updated.accounts);
         setIsAuthenticated(updated.isAuthenticated);
+        try {
+          localStorage.setItem(
+            CACHED_AUTH_KEY,
+            JSON.stringify({
+              activeAccount: updated.activeAccount,
+              accounts: updated.accounts || [],
+              timestamp: Date.now(),
+            })
+          );
+        } catch {}
         onAuthToast?.(`Switched to ${updated.activeAccount?.name || 'account'}`);
       }
     } finally {
@@ -115,6 +165,9 @@ export const AuthProvider: React.FC<{ children: ReactNode; onAuthToast?: (messag
   const disconnect = async (accountId?: string) => {
     setIsLoading(true);
     try {
+      try {
+        localStorage.removeItem(CACHED_AUTH_KEY);
+      } catch {}
       await disconnectAccountApi(accountId);
       await refreshSession();
       onAuthToast?.('Account disconnected and permissions revoked');

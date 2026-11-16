@@ -10,6 +10,7 @@ interface VideoSearchResult {
   thumbnailUrl: string;
   channelId: string;
   channelTitle: string;
+  channelThumbnailUrl?: string;
   publishedAt: string;
   duration?: string;
   durationSeconds?: number;
@@ -406,6 +407,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
           const thumb = v.thumbnail?.thumbnails?.[v.thumbnail.thumbnails.length - 1]?.url;
           const rawDesc = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map((r: any) => r.text).join('') || '';
+          const channelAvatar =
+            v.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail?.thumbnails?.[0]?.url ||
+            v.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail?.thumbnails?.[
+              v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer.thumbnail.thumbnails.length - 1
+            ]?.url ||
+            '';
 
           parsedResults.push({
             id: v.videoId,
@@ -414,6 +421,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             thumbnailUrl: normalizeThumbnail(thumb, v.videoId),
             channelId: v.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || 'unknown_channel',
             channelTitle: decodeHtmlEntities(v.ownerText?.runs?.[0]?.text || ''),
+            channelThumbnailUrl: channelAvatar,
             publishedAt: v.publishedTimeText?.simpleText || 'Recently uploaded',
             duration,
             durationSeconds,

@@ -18,6 +18,7 @@ import {
   fetchCategoryCandidates,
   fetchSimilarContentCandidates,
   fetchTopicDiscoveryCandidates,
+  fetchSubscriptionRelatedCandidates,
 } from './discoveryEngine';
 
 export interface GenerateFeedParams {
@@ -62,20 +63,24 @@ export async function generateRecommendationFeed(
   const primaryCategory = topCategories[0] || 'Design';
 
   // Fetch all 6 candidate streams concurrently
+  // 1. Fetch subscribed uploads first so we can extract topics and related creators
+  const subscribedUploads = await fetchSubscribedUploads(isAuthenticated);
+
+  // 2. Fetch independent candidate pools in parallel
   const [
-    subscribedUploads,
     categoryPools,
     discoverPool,
     generalAllPool,
     similarPool,
     topicPool,
+    subscriptionRelatedPool,
   ] = await Promise.all([
-    fetchSubscribedUploads(isAuthenticated),
     gatherCategoryPools(topCategories, forceRefresh),
     fetchDiscoverNewCandidates(topCategories),
     fetchCategoryCandidates('All', forceRefresh),
     fetchSimilarContentCandidates(history, params.savedVideos),
     fetchTopicDiscoveryCandidates(profile.boostedKeywords),
+    fetchSubscriptionRelatedCandidates(subscribedUploads),
   ]);
 
   // Track raw counts and filter metrics
@@ -122,6 +127,9 @@ export async function generateRecommendationFeed(
     subscribedUploads.filter((v) => v.channelId && profile.subscribedChannelIds.has(v.channelId))
   );
 
+  // Stream 7: Subscription-related discovery (videos related to subscribed creators and topics)
+  const subscriptionRelatedCandidates = processCandidates(subscriptionRelatedPool);
+
   // 4. Multi-Stage Retrieval, Scoring & Re-ranking for SECTION 1: For You
   const rawRetrievedCount =
     interestCandidates.length +
@@ -129,13 +137,16 @@ export async function generateRecommendationFeed(
     similarCandidates.length +
     newCreatorCandidates.length +
     trendingCandidates.length +
-    verifiedSubscribedUploads.length;
+    verifiedSubscribedUploads.length +
+    subscriptionRelatedCandidates.length;
 
-  // Target candidate assembly across 6 balanced discovery streams
+  // Target candidate assembly across balanced discovery streams
+  // Subscription-related candidates bring related videos from similar creators based on user's actual subscriptions
   const forYouCandidates: Video[] = [
-    ...interestCandidates.slice(0, 25),
+    ...subscriptionRelatedCandidates.slice(0, 30),
+    ...interestCandidates.slice(0, 20),
     ...topicCandidates.slice(0, 15),
-    ...similarCandidates.slice(0, 10),
+    ...similarCandidates.slice(0, 15),
     ...newCreatorCandidates.slice(0, 8),
     ...trendingCandidates.slice(0, 8),
     ...verifiedSubscribedUploads.slice(0, 8), // Supplementary signal, NOT dominating
@@ -418,6 +429,7 @@ export async function generateRecommendationFeed(
     newCreatorDiscoveryCount: newCreatorCandidates.length,
     popularTrendingDiscoveryCount: trendingCandidates.length,
     subscriptionCandidatesCount: verifiedSubscribedUploads.length,
+    subscriptionRelatedDiscoveryCount: subscriptionRelatedCandidates.length,
     totalCandidatesCount: forYouCandidates.length,
     shortsFilteredOutCount: shortsFilteredOut,
     unknownClassificationsCount: unknownClassifications,

@@ -63,13 +63,16 @@ export function saveSession(
 ): void {
   const config = getConfig(req.headers.host);
   const encrypted = encryptData(session, config.sessionSecret);
-  const isHttps = req.headers['x-forwarded-proto'] === 'https';
+  const host = req.headers.host || '';
+  const isHttps = req.headers['x-forwarded-proto'] === 'https' || (req.socket as any)?.encrypted === true;
+  const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
+  const isSecure = isHttps && !isLocalhost;
 
   setCookie(res, SESSION_COOKIE_NAME, encrypted, {
     maxAge: SESSION_MAX_AGE,
     httpOnly: true,
     sameSite: 'Lax',
-    secure: isHttps || process.env.NODE_ENV === 'production',
+    secure: isSecure,
     path: '/',
   });
 }

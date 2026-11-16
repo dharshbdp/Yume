@@ -54,6 +54,7 @@ export function buildUserProfile(params: {
   history: WatchHistoryItem[];
   savedVideos: Video[];
   subscribedChannelIds?: string[];
+  subscribedUploads?: Video[];
   feedback: RecommendationFeedback;
   telemetryEvents?: TelemetryEvent[];
   behaviouralEvents?: BehaviouralEvent[];
@@ -63,6 +64,7 @@ export function buildUserProfile(params: {
     history = [],
     savedVideos = [],
     subscribedChannelIds = [],
+    subscribedUploads = [],
     feedback,
     telemetryEvents,
     behaviouralEvents,
@@ -88,9 +90,17 @@ export function buildUserProfile(params: {
     totalSubscriptionsReceived: subscribedChannelIds.length,
   });
 
-  // 1. Subscription Channel Set
+  // 1. Subscription Channel Set & Topic Alignment
   // Subscriptions are strictly isolated in subscribedSet for exact channel ID matching.
-  // Channel affinity is reserved strictly for viewing/saving interactions, not subscription status.
+  // We also extract latent topic and genre interest from subscribed uploads to warm the profile.
+  if (subscribedUploads && subscribedUploads.length > 0) {
+    for (const vid of subscribedUploads.slice(0, 30)) {
+      const detected = inferCategoryFromText(`${vid.title} ${vid.description || ''}`);
+      if (detected && detected !== 'All') {
+        categoryScores[detected] = (categoryScores[detected] || 1.0) + 0.8;
+      }
+    }
+  }
 
   // 2. Analyze Saved / Bookmarked Videos (+2.0 per video)
   for (const video of savedVideos) {

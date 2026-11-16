@@ -564,28 +564,46 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       </div>
 
       {/* Video Information with Refined Spacing */}
-      <div className="mt-2.5 sm:mt-3 px-0.5 flex flex-col justify-between flex-1">
-        <div>
-          <h3 className="text-[14px] sm:text-[15px] font-medium text-[#F2F2F2] line-clamp-2 leading-snug tracking-tight group-hover:text-[#FF5F1F] transition-colors">
-            {decodeHtmlEntities(video.title)}
-          </h3>
+      <div className="mt-2.5 sm:mt-3 px-0.5 flex gap-3 flex-1">
+        <div className="w-8 h-8 rounded-full bg-[#242424] border border-[#333333] shrink-0 overflow-hidden flex items-center justify-center text-[#F2F2F2] font-semibold text-[11px] mt-0.5">
+          {video.channelThumbnailUrl ? (
+            <img
+              src={video.channelThumbnailUrl}
+              alt={video.channelTitle}
+              className="w-full h-full object-cover"
+              loading="lazy"
+              onError={(e) => {
+                (e.target as HTMLElement).style.display = 'none';
+              }}
+            />
+          ) : (
+            (video.channelTitle || 'Y').charAt(0)
+          )}
+        </div>
 
-          <div className="flex items-center gap-2 mt-1 sm:mt-1.5 text-xs text-[#A0A0A0]">
-            <span className="font-normal text-[#F2F2F2]/80 truncate max-w-[180px]">
-              {decodeHtmlEntities(video.channelTitle)}
-            </span>
-            {video.viewCount && (
-              <>
-                <span className="text-[#333333]">•</span>
-                <span className="shrink-0">{video.viewCount}</span>
-              </>
-            )}
-            {relativeDate && (
-              <>
-                <span className="text-[#333333]">•</span>
-                <span className="shrink-0">{relativeDate}</span>
-              </>
-            )}
+        <div className="flex flex-col justify-between flex-1 min-w-0">
+          <div>
+            <h3 className="text-[14px] sm:text-[15px] font-medium text-[#F2F2F2] line-clamp-2 leading-snug tracking-tight group-hover:text-[#FF5F1F] transition-colors">
+              {decodeHtmlEntities(video.title)}
+            </h3>
+
+            <div className="flex items-center gap-2 mt-1 sm:mt-1.5 text-xs text-[#A0A0A0]">
+              <span className="font-normal text-[#F2F2F2]/80 truncate max-w-[180px]">
+                {decodeHtmlEntities(video.channelTitle)}
+              </span>
+              {video.viewCount && (
+                <>
+                  <span className="text-[#333333]">•</span>
+                  <span className="shrink-0">{video.viewCount}</span>
+                </>
+              )}
+              {relativeDate && (
+                <>
+                  <span className="text-[#333333]">•</span>
+                  <span className="shrink-0">{relativeDate}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

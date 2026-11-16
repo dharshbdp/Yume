@@ -57,6 +57,7 @@ export interface AppConfig {
   googleClientSecret: string;
   sessionSecret: string;
   appUrl: string;
+  youtubeApiKey: string;
   isConfigured: boolean;
   missingConfig: string[];
 }
@@ -67,6 +68,7 @@ export function getConfig(reqHost?: string, reqProto = 'http'): AppConfig {
   const googleClientId = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   const googleClientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
   const sessionSecret = (process.env.SESSION_SECRET || 'yume_default_secret_key_change_in_production_32chars').trim();
+  const youtubeApiKey = (process.env.VITE_YOUTUBE_API_KEY || process.env.YOUTUBE_API_KEY || '').trim();
 
   let appUrl = (process.env.APP_URL || '').trim();
   if (!appUrl) {
@@ -95,6 +97,7 @@ export function getConfig(reqHost?: string, reqProto = 'http'): AppConfig {
     googleClientSecret,
     sessionSecret,
     appUrl,
+    youtubeApiKey,
     isConfigured: missingConfig.length === 0,
     missingConfig,
   };
