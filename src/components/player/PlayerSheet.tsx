@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   ChevronDown, 
   Bookmark, 
@@ -28,6 +28,7 @@ import {
   CommentItem 
 } from '../../api/youtube';
 import { Video } from '../../types';
+import { fetchChannelVideos } from '../../api/youtubeAuthenticated';
 import { triggerHaptic } from '../../utils/haptics';
 import { recordBehaviouralEvent } from '../../engine/behaviouralEvents';
 
@@ -104,6 +105,33 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
   // Comments state
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [loadingComments, setLoadingComments] = useState<boolean>(false);
+
+  // Filter chips for Up Next shelf
+  const [relatedFilter, setRelatedFilter] = useState<'all' | 'channel' | 'related' | 'foryou'>('all');
+  const [channelVideos, setChannelVideos] = useState<Video[]>([]);
+
+  const handlePlayNextVideo = useCallback(() => {
+    if (relatedVideos && relatedVideos.length > 0) {
+      triggerHaptic('selection');
+      playVideo(relatedVideos[0]);
+      onShowToast(`Playing next: ${relatedVideos[0].title}`);
+    }
+  }, [relatedVideos, playVideo, onShowToast]);
+
+  // Load creator videos for "From <Creator>" filter chip
+  useEffect(() => {
+    if (currentVideo?.channelId && currentVideo.channelId !== 'unknown_channel' && currentVideo.channelId !== 'youtube_creator') {
+      fetchChannelVideos(currentVideo.channelId)
+        .then((res) => {
+          if (res?.videos) {
+            setChannelVideos(res.videos.filter((v) => v.id !== currentVideo.id));
+          }
+        })
+        .catch(() => {});
+    } else {
+      setChannelVideos([]);
+    }
+  }, [currentVideo?.id, currentVideo?.channelId]);
 
   // Reset & fetch live details when video changes
   useEffect(() => {
@@ -201,7 +229,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
     });
   };
 
-  // Keyboard navigation & playback shortcuts when player is open
+  // Escape key to minimize player when open
   useEffect(() => {
     if (!isPlayerOpen) return;
 
@@ -213,49 +241,12 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         minimizePlayer();
-      } else if (e.key === 't' || e.key === 'T') {
-        e.preventDefault();
-        toggleTheaterMode();
-      } else if (e.key === ' ' || e.key === 'k') {
-        e.preventDefault();
-        if (playerRef.current) {
-          if (isPlaying) {
-            playerRef.current.pauseVideo();
-            setIsPlaying(false);
-          } else {
-            playerRef.current.playVideo();
-            setIsPlaying(true);
-          }
-        }
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
-          const curr = playerRef.current.getCurrentTime();
-          playerRef.current.seekTo(Math.max(0, curr - 10), true);
-        }
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
-          const curr = playerRef.current.getCurrentTime();
-          playerRef.current.seekTo(curr + 10, true);
-        }
-      } else if (e.key === 'm') {
-        e.preventDefault();
-        if (playerRef.current) {
-          if (playerRef.current.isMuted()) {
-            playerRef.current.unMute();
-            onShowToast('Unmuted');
-          } else {
-            playerRef.current.mute();
-            onShowToast('Muted');
-          }
-        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlayerOpen, isPlaying, minimizePlayer, setIsPlaying, playerRef, onShowToast]);
+  }, [isPlayerOpen, minimizePlayer]);
 
   if (!currentVideo) return null;
 
@@ -622,42 +613,81 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
     </div>
   );
 
-  // Related videos section (uses live YouTube recommendation column)
-  const renderRelatedVideos = () => (
-    <div className="px-3.5 sm:px-4 lg:px-0 pt-5 lg:pt-0">
-      <div className="flex items-center gap-1.5 mb-3">
-        <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
-        <h3 className="text-xs sm:text-sm font-semibold text-[#F2F2F2] tracking-wider uppercase">
-          Related Videos
-        </h3>
-      </div>
+  // Related videos section (uses live YouTube recommendation column with filter chips)
+  const renderRelatedVideos = () => {
+    let displayedRelated = relatedVideos;
+    if (relatedFilter === 'channel') {
+      displayedRelated = channelVideos.length > 0 
+        ? channelVideos 
+        : relatedVideos.filter((v) => v.channelTitle?.toLowerCase() === currentVideo.channelTitle?.toLowerCase());
+    } else if (relatedFilter === 'related') {
+      displayedRelated = relatedVideos.slice(0, 8);
+    } else if (relatedFilter === 'foryou') {
+      displayedRelated = relatedVideos.slice(3);
+    }
 
-      {loadingRelated && relatedVideos.length === 0 ? (
-        <div className="space-y-2.5">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="flex gap-3 items-center animate-pulse">
-              <div className="w-32 aspect-video bg-[#222222] rounded-xl shrink-0" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3 bg-[#222222] rounded w-5/6" />
-                <div className="h-2.5 bg-[#222222] rounded w-1/2" />
+    return (
+      <div className="px-3.5 sm:px-4 lg:px-0 pt-5 lg:pt-0">
+        <div className="flex items-center gap-1.5 mb-2.5">
+          <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
+          <h3 className="text-xs sm:text-sm font-semibold text-[#F2F2F2] tracking-wider uppercase">
+            Up Next
+          </h3>
+        </div>
+
+        {/* Filter Chips (Replicating YouTube Desktop Recommendation Shelf) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-2 scrollbar-none">
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'channel', label: `From ${currentVideo.channelTitle || 'Creator'}` },
+            { id: 'related', label: 'Related' },
+            { id: 'foryou', label: 'For you' },
+          ].map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => {
+                triggerHaptic('selection');
+                setRelatedFilter(chip.id as any);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                relatedFilter === chip.id
+                  ? 'bg-[#F2F2F2] text-[#191919] font-semibold shadow-sm'
+                  : 'bg-[#222222] text-[#F2F2F2] hover:bg-[#2c2c2c] border border-[#333333]'
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+
+        {loadingRelated && relatedVideos.length === 0 ? (
+          <div className="space-y-2.5">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex gap-3 items-center animate-pulse">
+                <div className="w-32 aspect-video bg-[#222222] rounded-xl shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 bg-[#222222] rounded w-5/6" />
+                  <div className="h-2.5 bg-[#222222] rounded w-1/2" />
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {relatedVideos.map((video) => (
-            <VideoCard
-              key={video.id}
-              video={video}
-              variant="compact"
-              onShowToast={onShowToast}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {displayedRelated.map((video) => (
+              <VideoCard
+                key={video.id}
+                video={video}
+                variant="compact"
+                onShowToast={onShowToast}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div 
@@ -700,17 +730,24 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
       {/* Main Content: Responsive layout with Theater Mode Support */}
       <div className="flex-1 overflow-y-auto overscroll-contain w-full">
         {isTheaterMode ? (
-          /* THEATER MODE LAYOUT: Full-width cinema player on top, metadata and related below */
+          /* THEATER MODE LAYOUT: Full-width cinema player on top with strictly bounded 16:9 aspect ratio */
           <div className="w-full pb-36 sm:pb-28">
             <div className="w-full bg-black flex justify-center border-b border-[#292929] shadow-2xl">
-              <div className="w-full max-w-[1720px] aspect-video max-h-[82vh] overflow-hidden">
+              <div 
+                className="w-full flex items-center justify-center mx-auto"
+                style={{
+                  height: 'calc(100vh - 120px)',
+                  maxHeight: 'calc(100vh - 120px)',
+                  maxWidth: 'calc((100vh - 120px) * 16 / 9)',
+                  aspectRatio: '16 / 9',
+                }}
+              >
                 <VideoPlayer 
                   videoId={currentVideo.id} 
-                  onEnded={() => {
-                    if (relatedVideos.length > 0) {
-                      playVideo(relatedVideos[0]);
-                    }
-                  }}
+                  onEnded={handlePlayNextVideo}
+                  isTheaterMode={true}
+                  onToggleTheater={toggleTheaterMode}
+                  onNextVideo={handlePlayNextVideo}
                 />
               </div>
             </div>
@@ -728,14 +765,13 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
           /* STANDARD LAYOUT: 2-column on desktop, left column has sticky player + metadata */
           <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-12 lg:gap-8 lg:p-6 pb-36 sm:pb-28">
             <div className="lg:col-span-8 space-y-3.5">
-              <div className="shrink-0 w-full aspect-video max-h-[calc(100dvh-52px)] bg-black sticky top-0 z-20 sm:static lg:rounded-2xl lg:overflow-hidden shadow-xl border-b border-[#292929] lg:border-none transition-all duration-200">
+              <div className="shrink-0 w-full aspect-video bg-black sticky top-0 z-20 sm:static lg:rounded-2xl lg:overflow-hidden shadow-xl border-b border-[#292929] lg:border-none transition-all duration-200">
                 <VideoPlayer 
                   videoId={currentVideo.id} 
-                  onEnded={() => {
-                    if (relatedVideos.length > 0) {
-                      playVideo(relatedVideos[0]);
-                    }
-                  }}
+                  onEnded={handlePlayNextVideo}
+                  isTheaterMode={false}
+                  onToggleTheater={toggleTheaterMode}
+                  onNextVideo={handlePlayNextVideo}
                 />
               </div>
               {renderVideoMetadata()}
