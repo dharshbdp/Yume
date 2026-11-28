@@ -23,12 +23,16 @@ dist-ssr
 *.sln
 *.sw?
 
-# Environment variables & Google Cloud secrets
+# Environment variables, Vercel state & Google Cloud secrets
 .env
-.env.production
-.env.local
-.env.*.local
-client_secret*.json
+.env.*
+!.env.example
+*client_secret*.json
+credentials*.json
+service-account*.json
+*.pem
+*.key
+.vercel
 *.crdownload
 
 
