@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getValidAccessToken } from '../_lib/session';
-import { fetchPlaylists } from '../_lib/google';
+import { getValidAccessToken } from '../../_lib/session.js';
+import { fetchPlaylists } from '../../_lib/google.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);

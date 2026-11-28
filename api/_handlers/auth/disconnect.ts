@@ -1,29 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getSession, removeAccount, getActiveAccount } from '../_lib/session';
-import { revokeGoogleToken } from '../_lib/google';
-
-async function parseBody(req: IncomingMessage): Promise<any> {
-  return new Promise((resolve) => {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-    });
-    req.on('end', () => {
-      try {
-        resolve(body ? JSON.parse(body) : {});
-      } catch {
-        resolve({});
-      }
-    });
-  });
-}
+import { getSession, removeAccount, getActiveAccount } from '../../_lib/session.js';
+import { revokeGoogleToken } from '../../_lib/google.js';
+import { parseJsonBody } from '../../_lib/body.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   let targetId = url.searchParams.get('id');
 
   if (!targetId && (req.method === 'POST' || req.method === 'DELETE')) {
-    const body = await parseBody(req);
+    const body = await parseJsonBody(req).catch((): Record<string, any> => ({}));
     targetId = body.id || body.accountId;
   }
 

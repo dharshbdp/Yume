@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import type { IncomingMessage } from 'http';
 
 export function loadEnvFiles(): void {
+  if (process.env.VERCEL) return;
   const envFiles = ['.env.local', '.env'];
   for (const file of envFiles) {
     const fullPath = path.resolve(process.cwd(), file);
@@ -62,6 +64,40 @@ export interface AppConfig {
   missingConfig: string[];
 }
 
+export interface RequestOrigin {
+  host: string;
+  proto: 'http' | 'https';
+  isHttps: boolean;
+  isLocalhost: boolean;
+}
+
+export function resolveRequestOrigin(req: IncomingMessage): RequestOrigin {
+  const forwardedHost = Array.isArray(req.headers['x-forwarded-host'])
+    ? req.headers['x-forwarded-host'][0]
+    : req.headers['x-forwarded-host'];
+  const host = (forwardedHost || req.headers.host || 'localhost').split(',')[0].trim();
+  const isLocalhost =
+    host.startsWith('localhost') ||
+    host.startsWith('127.0.0.1') ||
+    host.startsWith('[::1]');
+
+  const forwardedProto = Array.isArray(req.headers['x-forwarded-proto'])
+    ? req.headers['x-forwarded-proto'][0]
+    : req.headers['x-forwarded-proto'];
+  const cleanProto = forwardedProto ? forwardedProto.split(',')[0].trim().toLowerCase() : '';
+  const isSocketEncrypted = Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted);
+  const isHttps = cleanProto
+    ? cleanProto === 'https'
+    : isSocketEncrypted || (!isLocalhost && Boolean(process.env.VERCEL));
+
+  return {
+    host,
+    proto: isHttps ? 'https' : 'http',
+    isHttps,
+    isLocalhost,
+  };
+}
+
 export function getConfig(reqHost?: string, reqProto = 'http'): AppConfig {
   loadEnvFiles();
 
@@ -72,10 +108,15 @@ export function getConfig(reqHost?: string, reqProto = 'http'): AppConfig {
 
   let appUrl = (process.env.APP_URL || '').trim();
   if (!appUrl) {
-    if (process.env.VERCEL_URL) {
+    if (reqHost) {
+      const cleanHost = reqHost.trim();
+      const isLocal = cleanHost.startsWith('localhost') || cleanHost.startsWith('127.0.0.1');
+      const effectiveProto = !isLocal && process.env.VERCEL ? 'https' : reqProto;
+      appUrl = `${effectiveProto}://${cleanHost}`;
+    } else if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+      appUrl = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+    } else if (process.env.VERCEL_URL) {
       appUrl = `https://${process.env.VERCEL_URL}`;
-    } else if (reqHost) {
-      appUrl = `${reqProto}://${reqHost}`;
     } else {
       appUrl = 'http://localhost:3000';
     }

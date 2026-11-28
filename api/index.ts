@@ -1,26 +1,43 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import authLogin from './auth/login';
-import authCallback from './auth/callback';
-import authSession from './auth/session';
-import authSwitch from './auth/switch';
-import authLogout from './auth/logout';
-import authDisconnect from './auth/disconnect';
-import ytSubscriptions from './youtube/subscriptions';
-import ytPlaylists from './youtube/playlists';
-import ytPlaylistItems from './youtube/playlist-items';
-import ytLiked from './youtube/liked';
-import ytChannel from './youtube/channel';
-import ytChannelVideos from './youtube/channel-videos';
-import ytSubscriptionsFeed from './youtube/subscriptions-feed';
-import ytSearch from './youtube/search';
-import ytSuggest from './youtube/suggest';
-import ytComments from './youtube/comments';
-import ytVideoDetails from './youtube/video-details';
-import behaviouralSync from './behavioural/sync';
+import { resolveRequestOrigin } from './_lib/config.js';
+import authLogin from './_handlers/auth/login.js';
+import authCallback from './_handlers/auth/callback.js';
+import authSession from './_handlers/auth/session.js';
+import authSwitch from './_handlers/auth/switch.js';
+import authLogout from './_handlers/auth/logout.js';
+import authDisconnect from './_handlers/auth/disconnect.js';
+import ytSubscriptions from './_handlers/youtube/subscriptions.js';
+import ytPlaylists from './_handlers/youtube/playlists.js';
+import ytPlaylistItems from './_handlers/youtube/playlist-items.js';
+import ytLiked from './_handlers/youtube/liked.js';
+import ytChannel from './_handlers/youtube/channel.js';
+import ytChannelVideos from './_handlers/youtube/channel-videos.js';
+import ytSubscriptionsFeed from './_handlers/youtube/subscriptions-feed.js';
+import ytSearch from './_handlers/youtube/search.js';
+import ytSuggest from './_handlers/youtube/suggest.js';
+import ytComments from './_handlers/youtube/comments.js';
+import ytVideoDetails from './_handlers/youtube/video-details.js';
+import behaviouralSync from './_handlers/behavioural/sync.js';
 
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const pathname = url.pathname.replace(/\/+$/, '');
+type QueryBag = IncomingMessage & { query?: Record<string, string | string[] | undefined> };
+
+export default async function handler(req: QueryBag, res: ServerResponse): Promise<void> {
+  const { host, proto } = resolveRequestOrigin(req);
+  const incomingUrl = new URL(req.url || '/', `${proto}://${host}`);
+
+  // Restore original /api/... path when invoked via Vercel rewrite (/api/:path* -> /api/index?__yume_path=:path*)
+  const rawSubPath = incomingUrl.searchParams.get('__yume_path') ?? req.query?.__yume_path;
+  if (rawSubPath !== undefined && rawSubPath !== null) {
+    const joined = Array.isArray(rawSubPath) ? rawSubPath.join('/') : String(rawSubPath);
+    const cleanSubPath = joined.replace(/^\/+/, '').replace(/\/+$/, '');
+    const cleanParams = new URLSearchParams(incomingUrl.searchParams);
+    cleanParams.delete('__yume_path');
+    const qs = cleanParams.toString();
+    req.url = cleanSubPath ? `/api/${cleanSubPath}${qs ? `?${qs}` : ''}` : `/api${qs ? `?${qs}` : ''}`;
+  }
+
+  const effectiveUrl = new URL(req.url || '/', `${proto}://${host}`);
+  const pathname = effectiveUrl.pathname.replace(/\/+$/, '');
 
   switch (pathname) {
     case '/api/auth/login':
@@ -66,4 +83,3 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return;
   }
 }
-

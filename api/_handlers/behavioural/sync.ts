@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getSession, getActiveAccount } from '../_lib/session';
+import { getSession, getActiveAccount } from '../../_lib/session.js';
+import { parseJsonBody } from '../../_lib/body.js';
 
 interface ServerEventRecord {
   events: any[];
@@ -13,27 +14,6 @@ function isValidEventTimestamp(timestamp: number): boolean {
   if (typeof timestamp !== 'number' || isNaN(timestamp)) return false;
   const now = Date.now();
   return timestamp >= 1577836800000 && timestamp <= now + 120000;
-}
-
-function parseJsonBody(req: IncomingMessage): Promise<any> {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-      if (body.length > 2 * 1024 * 1024) {
-        // 2MB limit
-        reject(new Error('Payload too large'));
-      }
-    });
-    req.on('end', () => {
-      try {
-        resolve(body ? JSON.parse(body) : {});
-      } catch (e) {
-        reject(e);
-      }
-    });
-    req.on('error', (err) => reject(err));
-  });
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {

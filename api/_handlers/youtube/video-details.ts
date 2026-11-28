@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getValidAccessToken } from '../_lib/session';
-import { getConfig } from '../_lib/config';
+import { getValidAccessToken } from '../../_lib/session.js';
+import { getConfig } from '../../_lib/config.js';
 
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 

@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getValidAccessToken } from '../_lib/session';
-import { fetchLikedVideos } from '../_lib/google';
+import { getValidAccessToken } from '../../_lib/session.js';
+import { fetchLikedVideos } from '../../_lib/google.js';
 
 function formatDuration(isoDuration?: string): string {
   if (!isoDuration) return '';

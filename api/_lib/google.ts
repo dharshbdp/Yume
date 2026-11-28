@@ -1,5 +1,5 @@
-import { GoogleUserInfo, GoogleTokens } from './session';
-import { AppConfig } from './config';
+import { GoogleUserInfo, GoogleTokens } from './session.js';
+import { AppConfig } from './config.js';
 
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 

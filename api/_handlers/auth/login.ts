@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getConfig } from '../_lib/config';
-import { generatePkceVerifier, generatePkceChallenge, generateRandomState } from '../_lib/crypto';
-import { setCookie } from '../_lib/cookies';
-import { OAUTH_STATE_COOKIE_NAME } from '../_lib/session';
+import { getConfig, resolveRequestOrigin } from '../../_lib/config.js';
+import { generatePkceVerifier, generatePkceChallenge, generateRandomState } from '../../_lib/crypto.js';
+import { setCookie } from '../../_lib/cookies.js';
+import { OAUTH_STATE_COOKIE_NAME } from '../../_lib/session.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const config = getConfig(req.headers.host, req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
+  const { host, proto, isHttps, isLocalhost } = resolveRequestOrigin(req);
+  const url = new URL(req.url || '/', `${proto}://${host}`);
+  const config = getConfig(host, proto);
 
   if (!config.isConfigured) {
     res.statusCode = 400;
@@ -35,12 +36,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     returnTo,
   });
 
-  const isHttps = req.headers['x-forwarded-proto'] === 'https';
   setCookie(res, OAUTH_STATE_COOKIE_NAME, stateCookiePayload, {
     maxAge: 600, // 10 minutes
     httpOnly: true,
     sameSite: 'Lax',
-    secure: isHttps || process.env.NODE_ENV === 'production',
+    secure: isHttps && !isLocalhost,
     path: '/',
   });
 

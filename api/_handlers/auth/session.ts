@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getConfig } from '../_lib/config';
-import { getSession, getActiveAccount } from '../_lib/session';
+import { getConfig, resolveRequestOrigin } from '../../_lib/config.js';
+import { getSession, getActiveAccount } from '../../_lib/session.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const config = getConfig(req.headers.host, req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
+  const { host, proto } = resolveRequestOrigin(req);
+  const config = getConfig(host, proto);
   const session = getSession(req);
   const activeRecord = getActiveAccount(session);
 

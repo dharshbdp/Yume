@@ -1,21 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { clearSession, removeAccount, getSession, getActiveAccount } from '../_lib/session';
-
-async function parseBody(req: IncomingMessage): Promise<any> {
-  return new Promise((resolve) => {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-    });
-    req.on('end', () => {
-      try {
-        resolve(body ? JSON.parse(body) : {});
-      } catch {
-        resolve({});
-      }
-    });
-  });
-}
+import { clearSession, removeAccount, getSession, getActiveAccount } from '../../_lib/session.js';
+import { parseJsonBody } from '../../_lib/body.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -23,7 +8,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const logoutAll = url.searchParams.get('all') === 'true';
 
   if (!targetId && !logoutAll && (req.method === 'POST' || req.method === 'DELETE')) {
-    const body = await parseBody(req);
+    const body = await parseJsonBody(req).catch((): Record<string, any> => ({}));
     targetId = body.id || body.accountId;
   }
 

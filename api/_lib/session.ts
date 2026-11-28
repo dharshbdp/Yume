@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { parseCookies, setCookie, clearCookie } from './cookies';
-import { encryptData, decryptData } from './crypto';
-import { getConfig } from './config';
+import { parseCookies, setCookie, clearCookie } from './cookies.js';
+import { encryptData, decryptData } from './crypto.js';
+import { getConfig, resolveRequestOrigin } from './config.js';
 
 export const SESSION_COOKIE_NAME = 'yume_session';
 export const OAUTH_STATE_COOKIE_NAME = 'yume_oauth_state';
@@ -46,7 +46,8 @@ export function getSession(req: IncomingMessage): YumeSessionData | null {
   const cookieVal = cookies[SESSION_COOKIE_NAME];
   if (!cookieVal) return null;
 
-  const config = getConfig(req.headers.host);
+  const { host, proto } = resolveRequestOrigin(req);
+  const config = getConfig(host, proto);
   const session = decryptData<YumeSessionData>(cookieVal, config.sessionSecret);
 
   if (!session || !session.accounts || typeof session.accounts !== 'object') {
@@ -61,11 +62,9 @@ export function saveSession(
   res: ServerResponse,
   session: YumeSessionData
 ): void {
-  const config = getConfig(req.headers.host);
+  const { host, proto, isHttps, isLocalhost } = resolveRequestOrigin(req);
+  const config = getConfig(host, proto);
   const encrypted = encryptData(session, config.sessionSecret);
-  const host = req.headers.host || '';
-  const isHttps = req.headers['x-forwarded-proto'] === 'https' || (req.socket as any)?.encrypted === true;
-  const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
   const isSecure = isHttps && !isLocalhost;
 
   setCookie(res, SESSION_COOKIE_NAME, encrypted, {
@@ -200,7 +199,8 @@ export async function getValidAccessToken(
     return null;
   }
 
-  const config = getConfig(req.headers.host);
+  const { host, proto } = resolveRequestOrigin(req);
+  const config = getConfig(host, proto);
   try {
     const refreshRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',

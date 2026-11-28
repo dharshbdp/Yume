@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getValidAccessToken } from '../_lib/session';
-import { fetchSubscriptions, fetchAllSubscriptions } from '../_lib/google';
+import { getValidAccessToken } from '../../_lib/session.js';
+import { fetchSubscriptions, fetchAllSubscriptions } from '../../_lib/google.js';
 
 // Account-specific cache for full subscriptions list: key = accountId
 interface SubscriptionsCacheEntry {

@@ -1,20 +1,21 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getConfig } from '../_lib/config';
-import { parseCookies, clearCookie } from '../_lib/cookies';
+import { getConfig, resolveRequestOrigin } from '../../_lib/config.js';
+import { parseCookies, clearCookie } from '../../_lib/cookies.js';
 import {
   OAUTH_STATE_COOKIE_NAME,
   addOrUpdateAccount,
   GoogleUserInfo,
-} from '../_lib/session';
+} from '../../_lib/session.js';
 import {
   exchangeCodeForTokens,
   fetchGoogleUserInfo,
   fetchUserChannelInfo,
-} from '../_lib/google';
+} from '../../_lib/google.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const config = getConfig(req.headers.host, req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
+  const { host, proto } = resolveRequestOrigin(req);
+  const url = new URL(req.url || '/', `${proto}://${host}`);
+  const config = getConfig(host, proto);
 
   const errorParam = url.searchParams.get('error');
   if (errorParam) {
