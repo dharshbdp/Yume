@@ -2,6 +2,8 @@
 
 YUME is a mobile-first YouTube client for finding your next long watch. Its home feed draws on your subscriptions, viewing history, and feedback. You can see why a video made the feed, pick up where you left off, or switch to a separate feed for Shorts.
 
+[Open YUME](https://yume-taupe.vercel.app/)
+
 ## What you can do
 
 - **Shape your feed.** Choose *More like this*, *Not interested*, or *Hide channel* as you browse. Open the recommendation diagnostics to see which sources contributed videos and how candidates scored.
