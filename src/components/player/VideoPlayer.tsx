@@ -11,12 +11,19 @@ import {
   Maximize, 
   Minimize, 
   Tv, 
-  Gauge 
+  Gauge,
+  Captions,
+  CaptionsOff
 } from 'lucide-react';
 import { usePlayer } from '../../context/PlayerContext';
 import { useStorage } from '../../context/StorageContext';
 import { useAuth } from '../../context/AuthContext';
 import { recordTelemetryEvent, recordBehaviouralEvent } from '../../engine/telemetry';
+import {
+  loadCaptionsPreference,
+  saveCaptionsPreference,
+  applyIframeCaptions,
+} from '../../utils/playerCaptions';
 
 interface VideoPlayerProps {
   videoId: string;
@@ -85,6 +92,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState<boolean>(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(() => loadCaptionsPreference());
   const [showControls, setShowControls] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
@@ -101,7 +109,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const lastProgressPctRef = useRef(0);
   const isSeekingRef = useRef(false);
   const isInitialAutoplayRef = useRef(true);
+  const captionsEnabledRef = useRef(captionsEnabled);
   const controlsTimeoutRef = useRef<any>(null);
+
+  useEffect(() => {
+    captionsEnabledRef.current = captionsEnabled;
+  }, [captionsEnabled]);
 
   // Sync fullscreen state
   useEffect(() => {
@@ -142,6 +155,23 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   useEffect(() => {
     let isMounted = true;
     let timeInterval: any = null;
+    const captionTimers: ReturnType<typeof setTimeout>[] = [];
+
+    const enforceCaptionsPreference = (player: any) => {
+      if (!isMounted || !player) return;
+      applyIframeCaptions(player, captionsEnabledRef.current);
+    };
+
+    const scheduleCaptionsGuard = (player: any) => {
+      if (captionsEnabledRef.current) {
+        enforceCaptionsPreference(player);
+        return;
+      }
+      enforceCaptionsPreference(player);
+      // YouTube may apply cached account caption prefs shortly after playback starts
+      captionTimers.push(setTimeout(() => enforceCaptionsPreference(player), 400));
+      captionTimers.push(setTimeout(() => enforceCaptionsPreference(player), 1200));
+    };
 
     setPlaybackError(null);
     setIsReady(false);
@@ -248,6 +278,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             startSeconds: resumePosition > 5 ? resumePosition : 0,
           });
           setIsReady(true);
+          scheduleCaptionsGuard(playerInstanceRef.current);
           return;
         } catch (e) {
           console.warn('Could not reuse player, re-initializing', e);
@@ -270,6 +301,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           rel: 0,
           playsinline: 1,
           controls: 0, // Clean stream without YouTube iframe cut-off
+          cc_load_policy: 0,
           disablekb: 1,
           fs: 0,
           iv_load_policy: 3,
@@ -285,17 +317,22 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               if (resumePosition > 5 && typeof event.target.seekTo === 'function') {
                 event.target.seekTo(resumePosition, true);
               }
+              scheduleCaptionsGuard(event.target);
               event.target.playVideo();
               startTimeTracker(event.target);
             } catch (e) {
               console.warn('Autoplay error', e);
             }
           },
+          onApiChange: (event: any) => {
+            enforceCaptionsPreference(event.target);
+          },
           onStateChange: (event: any) => {
             if (!isMounted) return;
             if (event.data === 1) {
               isPlayingRef.current = true;
               setIsPlaying(true);
+              enforceCaptionsPreference(event.target);
               startTimeTracker(event.target);
 
               if (!hasStartedRef.current) {
@@ -415,6 +452,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => {
       isMounted = false;
       if (timeInterval) clearInterval(timeInterval);
+      captionTimers.forEach(clearTimeout);
 
       if (
         hasStartedRef.current &&
@@ -507,6 +545,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       playerRef.current.setPlaybackRate(rate);
     }
   }, [playerRef]);
+
+  const toggleCaptions = useCallback(() => {
+    const nextEnabled = !captionsEnabled;
+    setCaptionsEnabled(nextEnabled);
+    captionsEnabledRef.current = nextEnabled;
+    saveCaptionsPreference(nextEnabled);
+    applyIframeCaptions(playerRef.current, nextEnabled);
+    handleUserActivity();
+  }, [captionsEnabled, playerRef, handleUserActivity]);
 
   // Scrubber Seeking Logic
   const seekFromMouseEvent = useCallback((e: React.MouseEvent<HTMLDivElement> | MouseEvent) => {
@@ -604,6 +651,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         onToggleTheater?.();
+      } else if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleCaptions();
       } else if (e.key >= '0' && e.key <= '9' && duration > 0) {
         e.preventDefault();
         const pct = parseInt(e.key, 10) / 10;
@@ -620,7 +670,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlayPause, currentTime, duration, volume, isMuted, toggleMute, toggleFullscreen, onToggleTheater, onNextVideo, playerRef, setCurrentTime]);
+  }, [togglePlayPause, currentTime, duration, volume, isMuted, toggleMute, toggleFullscreen, toggleCaptions, onToggleTheater, onNextVideo, playerRef, setCurrentTime]);
 
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -796,8 +846,31 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </span>
           </div>
 
-          {/* Right Controls: Speed, Theater, Fullscreen */}
+          {/* Right Controls: Captions, Speed, Theater, Fullscreen */}
           <div className="flex items-center gap-1 sm:gap-1.5 relative">
+            {/* Captions On/Off Toggle */}
+            <button
+              type="button"
+              onClick={toggleCaptions}
+              className={`relative p-1.5 rounded-lg transition-colors active:scale-90 ${
+                captionsEnabled
+                  ? 'text-[#FF5F1F] bg-[#292929]'
+                  : 'text-white/85 hover:text-[#FF5F1F]'
+              }`}
+              title={captionsEnabled ? 'Subtitles/closed captions (c) — On' : 'Subtitles/closed captions (c) — Off'}
+              aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+              aria-pressed={captionsEnabled}
+            >
+              {captionsEnabled ? (
+                <Captions className="w-5 h-5" />
+              ) : (
+                <CaptionsOff className="w-5 h-5" />
+              )}
+              {captionsEnabled && (
+                <span className="absolute bottom-0.5 left-1.5 right-1.5 h-0.5 rounded-full bg-[#FF5F1F]" />
+              )}
+            </button>
+
             {/* Speed Selector */}
             <div className="relative">
               <button 

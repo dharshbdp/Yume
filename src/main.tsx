@@ -10,6 +10,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       .register('/sw.js')
       .then((reg) => {
         console.log('Yume ServiceWorker registered:', reg.scope);
+        reg.update().catch(() => {});
         // Handle background updates
         reg.onupdatefound = () => {
           const installingWorker = reg.installing;

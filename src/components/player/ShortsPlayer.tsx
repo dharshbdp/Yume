@@ -9,10 +9,17 @@ import {
   ChevronDown, 
   Play, 
   Pause,
-  ArrowLeft
+  ArrowLeft,
+  Captions,
+  CaptionsOff
 } from 'lucide-react';
 import { Video } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import {
+  loadCaptionsPreference,
+  saveCaptionsPreference,
+  postIframeCaptionsCommand,
+} from '../../utils/playerCaptions';
 import { useAuth } from '../../context/AuthContext';
 import { useStorage } from '../../context/StorageContext';
 import { recordTelemetryEvent, recordBehaviouralEvent } from '../../engine/telemetry';
@@ -71,6 +78,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true); // Default muted so browser allows seamless 60fps autoplay
+  const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(() => loadCaptionsPreference());
   const [likedList, setLikedList] = useState<string[]>(() => loadShortsLiked(accountId));
   const [showPlayStateAnimation, setShowPlayStateAnimation] = useState<'play' | 'pause' | null>(null);
 
@@ -88,6 +96,25 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   const hasCompletedRef = useRef<boolean>(false);
   const isNavigatingRef = useRef<boolean>(false);
   const lastTapRef = useRef<number>(0);
+  const captionsEnabledRef = useRef<boolean>(captionsEnabled);
+
+  useEffect(() => {
+    captionsEnabledRef.current = captionsEnabled;
+  }, [captionsEnabled]);
+
+  useEffect(() => {
+    if (!currentShort?.id) return;
+    const t1 = setTimeout(() => {
+      postIframeCaptionsCommand(iframeRef.current, captionsEnabledRef.current);
+    }, 500);
+    const t2 = setTimeout(() => {
+      postIframeCaptionsCommand(iframeRef.current, captionsEnabledRef.current);
+    }, 1300);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [currentShort?.id]);
 
   // Sync liked list on account switch
   useEffect(() => {
@@ -338,6 +365,16 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     } catch {}
   };
 
+  const toggleCaptions = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    triggerHaptic('light');
+    const nextEnabled = !captionsEnabled;
+    setCaptionsEnabled(nextEnabled);
+    captionsEnabledRef.current = nextEnabled;
+    saveCaptionsPreference(nextEnabled);
+    postIframeCaptionsCommand(iframeRef.current, nextEnabled);
+  };
+
   const handleVideoTap = () => {
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
@@ -430,7 +467,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
 
   // Vertical 9:16 embed URL with mute to satisfy browser autoplay policies
   const originParam = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
-  const embedUrl = `https://www.youtube.com/embed/${currentShort.id}?autoplay=1&mute=${isMuted ? '1' : '0'}&controls=0&loop=1&playlist=${currentShort.id}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&enablejsapi=1&origin=${originParam}`;
+  const embedUrl = `https://www.youtube.com/embed/${currentShort.id}?autoplay=1&mute=${isMuted ? '1' : '0'}&controls=0&cc_load_policy=0&loop=1&playlist=${currentShort.id}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&enablejsapi=1&origin=${originParam}`;
 
   return (
     <div 
@@ -449,6 +486,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           ref={iframeRef}
           key={currentShort.id}
           src={embedUrl}
+          onLoad={() => postIframeCaptionsCommand(iframeRef.current, captionsEnabledRef.current)}
           title={currentShort.title}
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
@@ -496,6 +534,21 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
                 <span>Tap for sound</span>
               </button>
             )}
+            <button
+              onClick={(e) => toggleCaptions(e)}
+              className={`p-2.5 rounded-full bg-black/60 backdrop-blur-md hover:bg-black/90 transition-all active:scale-95 ${
+                captionsEnabled ? 'text-[#FF5F1F]' : 'text-[#F2F2F2]'
+              }`}
+              title={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+              aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+              aria-pressed={captionsEnabled}
+            >
+              {captionsEnabled ? (
+                <Captions className="w-4 h-4 text-[#FF5F1F]" />
+              ) : (
+                <CaptionsOff className="w-4 h-4 text-[#F2F2F2]" />
+              )}
+            </button>
             <button
               onClick={(e) => toggleMute(e)}
               className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
