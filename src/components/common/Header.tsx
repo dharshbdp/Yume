@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Key, Sparkles, Download, User } from 'lucide-react';
 import { hasApiKey } from '../../api/apiKeyManager';
 import { Screen } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
 import { useAuth } from '../../context/AuthContext';
+import { PRIMARY_NAV_ITEMS } from '../../utils/navigation';
 
 interface HeaderProps {
   currentScreen: Screen;
@@ -29,127 +30,195 @@ export const Header: React.FC<HeaderProps> = ({
     (window.navigator as any).standalone === true
   );
 
+  const navTrackRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  const activeIndex = Math.max(
+    0,
+    PRIMARY_NAV_ITEMS.findIndex((item) => item.id === currentScreen)
+  );
+
+  const measureIndicator = useCallback(() => {
+    const activeEl = tabRefs.current[activeIndex];
+    if (!activeEl) return;
+    setIndicator({
+      left: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+      ready: true,
+    });
+  }, [activeIndex]);
+
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator]);
+
+  useEffect(() => {
+    const track = navTrackRef.current;
+    if (!track) return;
+    const handleResize = () => measureIndicator();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(handleResize);
+      ro.observe(track);
+      tabRefs.current.forEach((btn) => btn && ro?.observe(btn));
+    }
+    window.addEventListener('resize', handleResize);
+    document.fonts?.ready?.then(handleResize).catch(() => {});
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [measureIndicator]);
+
   return (
-    <header className="sticky top-0 z-30 bg-[#191919]/90 backdrop-blur-md border-b border-[#292929] transition-colors pt-[env(safe-area-inset-top,0px)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
-        <div 
+    <header className="sticky top-0 z-30 bg-[#191919]/92 backdrop-blur-md border-b border-[#252525] pt-[env(safe-area-inset-top,0px)]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+        {/* Left Brand (aligned flush to shared container edge, quiet treatment) */}
+        <button
+          type="button"
           onClick={() => {
             triggerHaptic('selection');
             onSelectScreen('home');
-          }} 
-          className="flex items-center gap-2 cursor-pointer group"
+          }}
+          className="min-h-[44px] flex items-center gap-2 text-left cursor-pointer group yume-glass-focus rounded-lg shrink-0 active:scale-[0.98] transition-transform duration-150"
+          aria-label="Yume home"
         >
           <span className="text-xl font-bold tracking-tight text-[#F2F2F2] flex items-center gap-1.5 font-sans">
             YUME
             <span className="w-1.5 h-1.5 rounded-full bg-[#FF5F1F]" />
           </span>
-          <span className="hidden sm:inline-block text-[11px] font-medium uppercase tracking-widest text-[#A0A0A0]/60 pl-1 border-l border-[#333333]">
+          <span className="hidden sm:inline-block text-[11px] font-medium uppercase tracking-widest text-[#A0A0A0]/70 pl-2 border-l border-[#333333]">
             Editorial
           </span>
-        </div>
+        </button>
 
-        {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1 bg-[#222222]/70 border border-[#333333] rounded-full p-1">
-          {[
-            { id: 'home' as Screen, label: 'Home' },
-            { id: 'shorts' as Screen, label: 'Shorts' },
-            { id: 'subscriptions' as Screen, label: 'Subscriptions' },
-            { id: 'search' as Screen, label: 'Search' },
-            { id: 'library' as Screen, label: 'Library' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => {
-                triggerHaptic('selection');
-                onSelectScreen(item.id);
+        {/* Center Desktop Primary Navigation (natural label widths; yields to BottomNav below lg) */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:block yume-glass rounded-full p-1 touch-manipulation"
+        >
+          <div ref={navTrackRef} className="relative z-10 inline-flex items-center">
+            <span
+              aria-hidden="true"
+              data-testid="top-nav-indicator"
+              className="yume-glass-indicator--subtle pointer-events-none absolute top-0 bottom-0 left-0 rounded-full"
+              style={{
+                width: indicator.width ? `${indicator.width}px` : undefined,
+                transform: `translate3d(${indicator.left}px, 0, 0)`,
+                opacity: indicator.ready ? 1 : 0,
               }}
-              className={`px-3.5 py-1 rounded-full text-xs font-medium transition-all ${
-                currentScreen === item.id
-                  ? 'bg-[#FF5F1F] text-white shadow-sm'
-                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+            />
+
+            {PRIMARY_NAV_ITEMS.map((item, idx) => {
+              const isActive = currentScreen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectScreen(item.id);
+                  }}
+                  className={`relative z-10 whitespace-nowrap shrink-0 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 xl:px-4 rounded-full text-[13px] flex items-center justify-center select-none transition-[color,background-color,transform] duration-150 active:scale-[0.97] yume-glass-focus ${
+                    isActive
+                      ? `text-[#FF5F1F] font-semibold ${!indicator.ready ? 'bg-white/[0.08]' : ''}`
+                      : 'text-[#C8C8C8] hover:text-[#F2F2F2] hover:bg-white/[0.04] font-medium'
+                  }`}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
-        <div className="flex items-center gap-2">
-          {/* PWA Install Button (if available on Android/Brave and not running standalone) */}
+        {/* Right Controls (low-emphasis monochrome charcoal so selection orange owns focus) */}
+        <div className="flex items-center gap-2 shrink-0">
           {installPrompt && !isStandalone && (
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('light');
                 onInstallApp?.();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#222222] border border-[#333333] text-[#F2F2F2] hover:border-[#FF5F1F]/50 transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] rounded-full text-[13px] font-medium bg-[#202020] hover:bg-[#292929] border border-[#2C2C2C] text-[#D0D0D0] hover:text-[#F2F2F2] transition-[background-color,color,transform] duration-150 active:scale-[0.97] yume-glass-focus"
               title="Install Yume as an app"
+              aria-label="Install app"
             >
-              <Download className="w-3 h-3 text-[#FF5F1F]" />
-              <span className="hidden xs:inline">Install</span>
+              <Download className="w-3.5 h-3.5 text-[#A0A0A0]" />
+              <span className="hidden sm:inline">Install</span>
             </button>
           )}
 
-          {/* API Status Indicator / Key Modal Button */}
           <button
+            type="button"
             onClick={() => {
               triggerHaptic('light');
               onOpenApiKeyModal();
             }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all active:scale-95 ${
-              isKeyActive
-                ? 'bg-[#222222] border-[#333333] text-[#F2F2F2] hover:border-[#FF5F1F]/50'
-                : 'bg-[#292929] border-[#FF5F1F]/30 text-[#FF5F1F] hover:bg-[#FF5F1F]/10'
-            }`}
+            className="flex items-center gap-1.5 px-3 min-h-[36px] min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] justify-center rounded-full text-[13px] font-medium bg-[#202020] hover:bg-[#292929] border border-[#2C2C2C] text-[#D0D0D0] hover:text-[#F2F2F2] transition-[background-color,color,transform] duration-150 active:scale-[0.97] yume-glass-focus"
             title={isKeyActive ? 'YouTube API Connected' : 'Running in Curated Mode - Tap to add API Key'}
+            aria-label={isKeyActive ? 'Live API key connected' : 'Open API key settings'}
           >
             {isKeyActive ? (
               <>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="hidden xs:inline">Live API</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/80" />
+                <span className="hidden sm:inline">Live API</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-3 h-3 text-[#FF5F1F]" />
-                <span className="hidden xs:inline">Curated</span>
+                <Sparkles className="w-3.5 h-3.5 text-[#A0A0A0]" />
+                <span className="hidden sm:inline">Curated</span>
               </>
             )}
-            <Key className="w-3 h-3 ml-0.5 text-[#A0A0A0]" />
+            <Key className="w-3.5 h-3.5 text-[#8A8A8A]" />
           </button>
 
-          {/* Google Account Button */}
           {isAuthenticated && user ? (
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('light');
                 onOpenAccountModal();
               }}
-              className="relative p-0.5 rounded-full border border-[#333333] hover:border-[#FF5F1F]/60 transition-all active:scale-95 bg-[#222222]"
+              className="relative flex items-center justify-center rounded-full min-w-[36px] min-h-[36px] [@media(pointer:coarse)]:min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] hover:opacity-90 active:scale-[0.96] transition-[opacity,transform] duration-150 yume-glass-focus"
               title={`${user.name} (${user.email})`}
+              aria-label={`Account menu for ${user.name}`}
             >
               {user.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
                   alt={user.name}
-                  className="w-6 h-6 rounded-full object-cover"
+                  className="w-8 h-8 rounded-full object-cover border border-[#333333]"
                 />
               ) : (
-                <div className="w-6 h-6 rounded-full bg-[#292929] flex items-center justify-center">
-                  <User className="w-3.5 h-3.5 text-[#F2F2F2]" />
+                <div className="w-8 h-8 rounded-full bg-[#242424] border border-[#333333] flex items-center justify-center">
+                  <User className="w-4 h-4 text-[#F2F2F2]" />
                 </div>
               )}
-              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 border border-[#191919]" />
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#191919]" />
             </button>
           ) : (
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('light');
                 onOpenAccountModal();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#222222] border border-[#333333] text-[#F2F2F2] hover:border-[#FF5F1F]/50 transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] rounded-full text-[13px] font-medium bg-[#202020] hover:bg-[#292929] border border-[#2C2C2C] text-[#D0D0D0] hover:text-[#F2F2F2] transition-[background-color,color,transform] duration-150 active:scale-[0.97] yume-glass-focus"
               title="Sign in with Google"
+              aria-label="Sign in with Google"
             >
-              <svg className="w-3 h-3" viewBox="0 0 24 24">
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"

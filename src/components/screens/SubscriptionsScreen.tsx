@@ -206,8 +206,8 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
   const activeVideos = contentFilter === 'videos' ? regularVideos : shortsVideos;
 
   return (
-    <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+    <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-safe-nav-player lg:pb-24' : 'pb-safe-nav lg:pb-14'}`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* SIGNED OUT STATE */}
         {!isAuthenticated || !user ? (
@@ -268,44 +268,57 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
                 </p>
               </div>
 
-              {/* View Toggle & Refresh Action */}
+              {/* View Toggle & Refresh Action (Liquid Glass Capsules) */}
               <div className="flex items-center gap-2 self-start sm:self-auto">
-                <div className="bg-[#222222] border border-[#333333] p-0.5 rounded-full flex items-center text-xs">
-                  <button
-                    onClick={() => {
-                      triggerHaptic('selection');
-                      setViewMode('feed');
-                    }}
-                    className={`px-3 py-1 rounded-full font-medium transition-all ${
-                      viewMode === 'feed'
-                        ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                        : 'text-[#A0A0A0] hover:text-[#F2F2F2]'
-                    }`}
-                  >
-                    Latest Uploads
-                  </button>
-                  <button
-                    onClick={() => {
-                      triggerHaptic('selection');
-                      setViewMode('channels');
-                    }}
-                    className={`px-3 py-1 rounded-full font-medium transition-all ${
-                      viewMode === 'channels'
-                        ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                        : 'text-[#A0A0A0] hover:text-[#F2F2F2]'
-                    }`}
-                  >
-                    Channels
-                  </button>
+                <div className="relative yume-glass yume-glass--control p-1 rounded-full">
+                  <div className="relative z-10 grid grid-cols-2 items-center text-xs w-[228px]">
+                    <span
+                      aria-hidden="true"
+                      className="yume-glass-indicator pointer-events-none absolute top-0 bottom-0 left-0 w-1/2 rounded-full"
+                      style={{
+                        transform: `translate3d(${viewMode === 'channels' ? 100 : 0}%, 0, 0)`,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setViewMode('feed');
+                      }}
+                      className={`relative z-10 min-h-[44px] px-3 rounded-full font-medium flex items-center justify-center yume-glass-press yume-glass-focus ${
+                        viewMode === 'feed'
+                          ? 'text-[#FF5F1F] font-semibold'
+                          : 'text-[#D8D8D8] hover:text-[#F2F2F2]'
+                      }`}
+                    >
+                      Latest Uploads
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setViewMode('channels');
+                      }}
+                      className={`relative z-10 min-h-[44px] px-3 rounded-full font-medium flex items-center justify-center yume-glass-press yume-glass-focus ${
+                        viewMode === 'channels'
+                          ? 'text-[#FF5F1F] font-semibold'
+                          : 'text-[#D8D8D8] hover:text-[#F2F2F2]'
+                      }`}
+                    >
+                      Channels
+                    </button>
+                  </div>
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleManualRefresh}
                   disabled={isRefreshing || isLoadingFeed}
-                  className="p-1.5 rounded-full bg-[#222222] border border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#FF5F1F]/50 transition-colors disabled:opacity-50"
+                  className="relative min-w-[44px] min-h-[44px] rounded-full yume-glass yume-glass--control text-[#E5E5E5] hover:text-[#FF5F1F] flex items-center justify-center yume-glass-press yume-glass-focus disabled:opacity-50"
                   title="Refresh feed"
+                  aria-label="Refresh subscriptions feed"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#FF5F1F]' : ''}`} />
+                  <RefreshCw className={`w-4 h-4 relative z-10 ${isRefreshing ? 'animate-spin text-[#FF5F1F]' : ''}`} />
                 </button>
               </div>
             </div>

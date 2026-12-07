@@ -215,15 +215,15 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
 
   return (
     <div
-      className={`min-h-screen relative w-full ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}
+      className={`min-h-screen relative w-full ${hasMiniPlayer ? 'pb-safe-nav-player lg:pb-24' : 'pb-safe-nav lg:pb-14'}`}
     >
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
-        {/* Sticky Search Input Bar with Android Keyboard Optimization */}
-        <div className="sticky top-0 z-20 bg-[#191919]/95 backdrop-blur-md pt-2 pb-2.5 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-[#222222]">
-          <form onSubmit={handleSubmit} className="relative flex items-center gap-2.5 max-w-7xl mx-auto">
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A0A0A0]" />
+        {/* Sticky Floating Search Bar (clears Header height) */}
+        <div className="sticky top-[56px] sm:top-[64px] z-20 pt-2 pb-2.5 bg-[#191919]/92 backdrop-blur-md">
+          <form onSubmit={handleSubmit} className="relative flex items-center gap-2 max-w-7xl mx-auto">
+            <div className="relative flex-1 yume-glass yume-glass--dark rounded-full flex items-center min-h-[46px]">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#D0D0D0] z-10 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="search"
@@ -236,22 +236,22 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                 onChange={(e) => setQuery(e.target.value)}
                 onFocus={() => setIsInputFocused(true)}
                 placeholder="Search cinema, creators, 4K..."
-                className="w-full bg-[#222222] border border-[#333333] rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/50 focus:outline-none focus:border-[#FF5F1F] transition-colors"
+                className="relative z-10 w-full bg-transparent rounded-full pl-11 pr-11 py-2.5 min-h-[46px] text-xs sm:text-sm text-[#F2F2F2] placeholder-[#A0A0A0]/70 yume-glass-focus"
               />
               {query && (
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#A0A0A0] hover:text-[#F2F2F2] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                  className="relative z-10 mr-1 text-[#A0A0A0] hover:text-[#F2F2F2] min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center yume-glass-press yume-glass-focus shrink-0"
                   aria-label="Clear query"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4 relative z-10" />
                 </button>
               )}
 
               {/* Live Search Suggestions Dropdown */}
               {isInputFocused && liveSuggestions.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-[#222222] border border-[#333333] rounded-2xl overflow-hidden shadow-2xl z-40 max-h-60 overflow-y-auto no-scrollbar animate-fade-in">
+                <div className="absolute top-full left-0 right-0 mt-2 yume-glass yume-glass--dark rounded-2xl overflow-hidden z-40 max-h-60 overflow-y-auto no-scrollbar animate-fade-in">
                   {liveSuggestions.map((suggestion) => (
                     <button
                       key={suggestion}
@@ -263,7 +263,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
                         executeSearch(suggestion);
                         (document.activeElement as HTMLElement)?.blur?.();
                       }}
-                      className="w-full text-left px-4 py-2.5 text-xs text-[#F2F2F2] hover:bg-[#2e2e2e] flex items-center gap-2.5 border-b border-[#292929] last:border-b-0 transition-colors"
+                      className="relative z-10 w-full min-h-[44px] text-left px-4 py-2.5 text-xs text-[#F2F2F2] hover:bg-white/10 flex items-center gap-2.5 border-b border-white/10 last:border-b-0 transition-opacity"
                     >
                       <Search className="w-3.5 h-3.5 text-[#FF5F1F] shrink-0" />
                       <span className="truncate">{suggestion}</span>
@@ -277,17 +277,17 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
             <button
               type="button"
               onClick={handleOpenFilters}
-              className={`p-2.5 rounded-2xl border transition-all active:scale-95 min-w-[42px] min-h-[42px] flex items-center justify-center relative ${
+              className={`relative rounded-full min-w-[46px] min-h-[46px] flex items-center justify-center shrink-0 yume-glass yume-glass-press yume-glass-focus ${
                 hasActiveFilters
-                  ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
-                  : 'bg-[#222222] border-[#333333] text-[#A0A0A0] hover:text-[#F2F2F2] hover:border-[#444444]'
+                  ? 'yume-glass--accent text-white'
+                  : 'yume-glass--dark text-[#E5E5E5] hover:text-[#FF5F1F]'
               }`}
               aria-label="Search filters"
               title="Search filters"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-4 h-4 relative z-10" />
               {hasActiveFilters && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-white rounded-full ring-2 ring-[#191919]" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-white rounded-full z-10" />
               )}
             </button>
         </form>

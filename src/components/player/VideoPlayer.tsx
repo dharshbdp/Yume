@@ -31,6 +31,8 @@ interface VideoPlayerProps {
   isTheaterMode?: boolean;
   onToggleTheater?: () => void;
   onNextVideo?: () => void;
+  onFullscreenChange?: (isFullscreen: boolean) => void;
+  isActive?: boolean;
 }
 
 declare global {
@@ -61,7 +63,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   onEnded, 
   isTheaterMode = false, 
   onToggleTheater, 
-  onNextVideo 
+  onNextVideo,
+  onFullscreenChange,
+  isActive = true,
 }) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -94,8 +98,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [showSpeedMenu, setShowSpeedMenu] = useState<boolean>(false);
   const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(() => loadCaptionsPreference());
   const [showControls, setShowControls] = useState<boolean>(true);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState<boolean>(false);
+  const isFullscreen = isNativeFullscreen || isPseudoFullscreen;
   const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [scrubPosPct, setScrubPosPct] = useState<number | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverPosPct, setHoverPosPct] = useState<number | null>(null);
   const [centerSplash, setCenterSplash] = useState<'play' | 'pause' | null>(null);
@@ -110,19 +118,69 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const isSeekingRef = useRef(false);
   const isInitialAutoplayRef = useRef(true);
   const captionsEnabledRef = useRef(captionsEnabled);
+  const isScrubbingRef = useRef(isScrubbing);
+  const showSpeedMenuRef = useRef(showSpeedMenu);
+  const showControlsRef = useRef(showControls);
+  const isFullscreenRef = useRef(isFullscreen);
+  const lastPointerTypeRef = useRef<string>('mouse');
   const controlsTimeoutRef = useRef<any>(null);
 
   useEffect(() => {
     captionsEnabledRef.current = captionsEnabled;
   }, [captionsEnabled]);
 
-  // Sync fullscreen state
   useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement && document.fullscreenElement === wrapperRef.current));
+    isScrubbingRef.current = isScrubbing;
+  }, [isScrubbing]);
+
+  useEffect(() => {
+    showSpeedMenuRef.current = showSpeedMenu;
+  }, [showSpeedMenu]);
+
+  useEffect(() => {
+    showControlsRef.current = showControls;
+  }, [showControls]);
+
+  useEffect(() => {
+    isFullscreenRef.current = isFullscreen;
+    onFullscreenChange?.(isFullscreen);
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('overflow-hidden', isFullscreen);
+    }
+    if (!isFullscreen) {
+      try {
+        (window.screen?.orientation as any)?.unlock?.();
+      } catch {
+        // ignore orientation unlock failures on unsupported browsers
+      }
+    }
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.body.classList.remove('overflow-hidden');
+      }
     };
+  }, [isFullscreen, onFullscreenChange]);
+
+  // Sync native browser fullscreen state (standard + WebKit prefix)
+  useEffect(() => {
+    const getFullscreenElement = () =>
+      document.fullscreenElement || (document as any).webkitFullscreenElement || null;
+
+    const handleFullscreenChange = () => {
+      const activeEl = getFullscreenElement();
+      const matched = Boolean(activeEl && activeEl === wrapperRef.current);
+      setIsNativeFullscreen(matched);
+      if (matched) {
+        setIsPseudoFullscreen(false);
+      }
+    };
+
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
   }, []);
 
   // Controls auto-hide timer
@@ -131,18 +189,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     if (isPlayingRef.current) {
       controlsTimeoutRef.current = setTimeout(() => {
-        if (!isScrubbing && !showSpeedMenu) {
+        if (!isScrubbingRef.current && !showSpeedMenuRef.current) {
           setShowControls(false);
         }
       }, 2500);
     }
-  }, [isScrubbing, showSpeedMenu]);
+  }, []);
 
   const handleMouseLeave = useCallback(() => {
-    if (isPlayingRef.current && !isScrubbing && !showSpeedMenu) {
+    if (isPlayingRef.current && !isScrubbingRef.current && !showSpeedMenuRef.current) {
       setShowControls(false);
     }
-  }, [isScrubbing, showSpeedMenu]);
+  }, []);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -527,16 +585,94 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [isMuted, playerRef]);
 
-  const toggleFullscreen = useCallback(() => {
-    if (!wrapperRef.current) return;
-    if (!document.fullscreenElement) {
-      wrapperRef.current.requestFullscreen().catch(() => {});
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setIsFullscreen(false);
+  const exitFullscreen = useCallback(() => {
+    setIsPseudoFullscreen(false);
+    try {
+      (window.screen?.orientation as any)?.unlock?.();
+    } catch {
+      // ignore orientation unlock failures
     }
+    const nativeFsEl = document.fullscreenElement || (document as any).webkitFullscreenElement;
+    if (nativeFsEl) {
+      try {
+        if (typeof document.exitFullscreen === 'function') {
+          document.exitFullscreen().catch(() => {});
+        } else if (typeof (document as any).webkitExitFullscreen === 'function') {
+          (document as any).webkitExitFullscreen();
+        }
+      } catch {
+        // ignore native exit failures
+      }
+    }
+    setIsNativeFullscreen(false);
   }, []);
+
+  const enterFullscreen = useCallback(() => {
+    const wrapper = wrapperRef.current as any;
+    if (!wrapper) return;
+
+    const isMobile =
+      window.innerWidth <= 1024 ||
+      window.matchMedia?.('(pointer: coarse)').matches;
+
+    if (isMobile) {
+      try {
+        (window.screen?.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
+      } catch {
+        // ignore orientation lock failure on iOS / desktop
+      }
+    }
+
+    try {
+      const req =
+        typeof wrapper.requestFullscreen === 'function'
+          ? wrapper.requestFullscreen()
+          : typeof wrapper.webkitRequestFullscreen === 'function'
+          ? wrapper.webkitRequestFullscreen()
+          : null;
+
+      if (req && typeof req.then === 'function') {
+        req.catch(() => {
+          setIsPseudoFullscreen(true);
+        });
+      } else if (!req && !(document.fullscreenElement || (document as any).webkitFullscreenElement)) {
+        // Fallback fullscreen overlay for browsers without div Fullscreen API (e.g. iPhone Safari/Brave PWA)
+        setIsPseudoFullscreen(true);
+      }
+    } catch {
+      setIsPseudoFullscreen(true);
+    }
+    handleUserActivity();
+  }, [handleUserActivity]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (isFullscreenRef.current) {
+      exitFullscreen();
+    } else {
+      enterFullscreen();
+    }
+  }, [enterFullscreen, exitFullscreen]);
+
+  // Automatically exit fullscreen if player sheet minimizes or unmounts
+  useEffect(() => {
+    if (!isActive && isFullscreenRef.current) {
+      exitFullscreen();
+    }
+  }, [isActive, exitFullscreen]);
+
+  // Exit pseudo-fullscreen cleanly on Escape before PlayerSheet minimizes
+  useEffect(() => {
+    if (!isActive || !isPseudoFullscreen) return;
+    const handleEscapeFs = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        exitFullscreen();
+      }
+    };
+    window.addEventListener('keydown', handleEscapeFs, { capture: true });
+    return () => window.removeEventListener('keydown', handleEscapeFs, { capture: true });
+  }, [isActive, isPseudoFullscreen, exitFullscreen]);
 
   const handleSetRate = useCallback((rate: number) => {
     setPlaybackRate(rate);
@@ -555,54 +691,87 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     handleUserActivity();
   }, [captionsEnabled, playerRef, handleUserActivity]);
 
-  // Scrubber Seeking Logic
-  const seekFromMouseEvent = useCallback((e: React.MouseEvent<HTMLDivElement> | MouseEvent) => {
-    if (!progressBarRef.current || duration <= 0) return;
+  // Scrubber Seeking Logic (supports mouse and touch dragging with floating timestamp)
+  const computeScrubPoint = useCallback((clientX: number) => {
+    if (!progressBarRef.current || duration <= 0) return null;
     const rect = progressBarRef.current.getBoundingClientRect();
-    const clickX = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    if (rect.width <= 0) return null;
+    const clickX = Math.max(0, Math.min(clientX - rect.left, rect.width));
     const ratio = clickX / rect.width;
-    const targetTime = ratio * duration;
-    if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
-      playerRef.current.seekTo(targetTime, true);
-      setCurrentTime(targetTime);
-    }
-  }, [duration, playerRef, setCurrentTime]);
+    return {
+      posPct: ratio * 100,
+      targetTime: ratio * duration,
+    };
+  }, [duration]);
 
-  const handleProgressMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!progressBarRef.current || duration <= 0) return;
-    const rect = progressBarRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-    const ratio = x / rect.width;
-    setHoverPosPct(ratio * 100);
-    setHoverTime(ratio * duration);
+  const seekToClientX = useCallback((clientX: number) => {
+    const pt = computeScrubPoint(clientX);
+    if (!pt) return;
+    setScrubPosPct(pt.posPct);
+    setScrubTime(pt.targetTime);
+    if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
+      playerRef.current.seekTo(pt.targetTime, true);
+      setCurrentTime(pt.targetTime);
+    }
+  }, [computeScrubPoint, playerRef, setCurrentTime]);
+
+  const handleProgressPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' && !isScrubbing) return;
+    const pt = computeScrubPoint(e.clientX);
+    if (!pt) return;
+    setHoverPosPct(pt.posPct);
+    setHoverTime(pt.targetTime);
   };
 
-  const handleProgressMouseLeave = () => {
+  const handleProgressPointerLeave = () => {
+    if (isScrubbing) return;
     setHoverTime(null);
     setHoverPosPct(null);
   };
 
-  const handleScrubberMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleScrubberPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    e.stopPropagation();
+    isScrubbingRef.current = true;
     setIsScrubbing(true);
-    seekFromMouseEvent(e);
+    handleUserActivity();
+    seekToClientX(e.clientX);
+  };
+
+  const handleScrubberKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (duration <= 0 || !playerRef.current?.seekTo) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.key === 'ArrowLeft' ? -5 : 5;
+      const target = Math.max(0, Math.min(duration, currentTime + delta));
+      playerRef.current.seekTo(target, true);
+      setCurrentTime(target);
+      handleUserActivity();
+    }
   };
 
   useEffect(() => {
     if (!isScrubbing) return;
-    const handleMouseMove = (e: MouseEvent) => {
-      seekFromMouseEvent(e);
+    const handlePointerMove = (e: PointerEvent) => {
+      seekToClientX(e.clientX);
     };
-    const handleMouseUp = () => {
+    const finishScrubbing = () => {
+      isScrubbingRef.current = false;
       setIsScrubbing(false);
+      setScrubTime(null);
+      setScrubPosPct(null);
+      handleUserActivity();
     };
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', finishScrubbing);
+    window.addEventListener('pointercancel', finishScrubbing);
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishScrubbing);
+      window.removeEventListener('pointercancel', finishScrubbing);
     };
-  }, [isScrubbing, seekFromMouseEvent]);
+  }, [isScrubbing, seekToClientX, handleUserActivity]);
 
   // Keyboard Shortcuts (active when video player is visible)
   useEffect(() => {
@@ -612,6 +781,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         togglePlayPause();
+        handleUserActivity();
       } else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
         e.preventDefault();
         if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
@@ -619,6 +789,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           playerRef.current.seekTo(target, true);
           setCurrentTime(target);
         }
+        handleUserActivity();
       } else if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
         e.preventDefault();
         if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
@@ -626,6 +797,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           playerRef.current.seekTo(target, true);
           setCurrentTime(target);
         }
+        handleUserActivity();
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         const nextVol = Math.min(100, volume + 5);
@@ -637,20 +809,25 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             setIsMuted(false);
           }
         }
+        handleUserActivity();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         const nextVol = Math.max(0, volume - 5);
         setVolume(nextVol);
         if (playerRef.current?.setVolume) playerRef.current.setVolume(nextVol);
+        handleUserActivity();
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         toggleMute();
+        handleUserActivity();
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
+        handleUserActivity();
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         onToggleTheater?.();
+        handleUserActivity();
       } else if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleCaptions();
@@ -662,6 +839,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           playerRef.current.seekTo(target, true);
           setCurrentTime(target);
         }
+        handleUserActivity();
       } else if (e.shiftKey && (e.key === 'N' || e.key === 'n')) {
         e.preventDefault();
         onNextVideo?.();
@@ -670,42 +848,177 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlayPause, currentTime, duration, volume, isMuted, toggleMute, toggleFullscreen, toggleCaptions, onToggleTheater, onNextVideo, playerRef, setCurrentTime]);
+  }, [togglePlayPause, currentTime, duration, volume, isMuted, toggleMute, toggleFullscreen, toggleCaptions, handleUserActivity, onToggleTheater, onNextVideo, playerRef, setCurrentTime]);
 
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const displayPct = isScrubbing && scrubPosPct !== null ? scrubPosPct : progressPct;
+  const displayRatio = Math.min(1, Math.max(0, displayPct / 100));
+  const activePreviewTime = isScrubbing ? scrubTime : hoverTime;
+  const activePreviewPosPct = isScrubbing ? scrubPosPct : hoverPosPct;
+  const controlsVisibilityClass = showControls
+    ? 'opacity-100 pointer-events-auto'
+    : 'opacity-0 pointer-events-none';
+
+  const renderCaptionsButton = () => (
+    <button
+      type="button"
+      onClick={toggleCaptions}
+      className={`relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full yume-glass-press yume-glass-focus ${
+        captionsEnabled
+          ? 'text-[#FF5F1F] bg-white/10'
+          : 'text-[#F2F2F2]/90 hover:text-[#FF5F1F]'
+      }`}
+      title={captionsEnabled ? 'Subtitles/closed captions (c) — On' : 'Subtitles/closed captions (c) — Off'}
+      aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+      aria-pressed={captionsEnabled}
+    >
+      {captionsEnabled ? (
+        <Captions className="w-5 h-5 relative z-10" />
+      ) : (
+        <CaptionsOff className="w-5 h-5 relative z-10" />
+      )}
+      {captionsEnabled && (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-2 left-3 right-3 h-0.5 rounded-full bg-[#FF5F1F]"
+        />
+      )}
+    </button>
+  );
+
+  const renderSpeedControl = (menuPlacement: 'up' | 'down') => (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => {
+          setShowSpeedMenu((prev) => !prev);
+          handleUserActivity();
+        }}
+        className={`relative min-w-[44px] min-h-[44px] px-2.5 text-xs font-semibold rounded-full flex items-center justify-center gap-1 yume-glass-press yume-glass-focus ${
+          playbackRate !== 1
+            ? 'text-[#FF5F1F] bg-white/10'
+            : 'text-[#F2F2F2]/90 hover:text-[#FF5F1F]'
+        }`}
+        title="Playback speed"
+        aria-label={`Playback speed ${playbackRate}x`}
+        aria-expanded={showSpeedMenu}
+      >
+        <Gauge className="w-4 h-4 relative z-10" />
+        <span className="relative z-10">{playbackRate}x</span>
+      </button>
+
+      {showSpeedMenu && (
+        <div
+          className={`absolute ${
+            menuPlacement === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
+          } right-0 yume-glass yume-glass--dark rounded-2xl p-1.5 z-30 min-w-[96px] animate-fade-in`}
+        >
+          {PLAYBACK_RATES.map((rate) => (
+            <button
+              key={rate}
+              type="button"
+              onClick={() => handleSetRate(rate)}
+              className={`relative w-full min-h-[44px] text-left px-3 py-2 rounded-xl text-xs font-medium yume-glass-press yume-glass-focus ${
+                playbackRate === rate
+                  ? 'bg-[#FF5F1F] text-white font-semibold'
+                  : 'text-[#E5E5E5] hover:text-[#F2F2F2] hover:bg-white/10'
+              }`}
+            >
+              {rate}x
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div 
       ref={wrapperRef}
       onMouseMove={handleUserActivity}
+      onTouchStart={() => {
+        lastPointerTypeRef.current = 'touch';
+        handleUserActivity();
+      }}
+      onPointerDown={(e) => {
+        lastPointerTypeRef.current = e.pointerType || 'mouse';
+      }}
+      onFocusCapture={handleUserActivity}
       onMouseLeave={handleMouseLeave}
-      className={`relative w-full h-full bg-black overflow-hidden select-none group shadow-2xl ${
+      className={`yume-player-shell relative w-full h-full bg-black overflow-hidden select-none group shadow-2xl ${
+        isPseudoFullscreen ? 'yume-player-fullscreen' : ''
+      } ${
         !showControls && isPlaying ? 'cursor-none' : 'cursor-default'
       }`}
     >
       {/* 1. Underlying YouTube Video Stream */}
       <div 
         ref={containerRef} 
-        className="w-full h-full" 
+        className="yume-yt-mount w-full h-full" 
         style={{ pointerEvents: 'none' }}
       />
 
-      {/* 2. Transparent Click Shield for Instant Play/Pause and Double-Click Fullscreen */}
+      {/* 2. Click Shield: mouse clicks toggle play/pause; touch taps reveal/hide HUD cleanly */}
       <div 
-        onClick={togglePlayPause}
-        onDoubleClick={toggleFullscreen}
+        onClick={() => {
+          if (showSpeedMenu) setShowSpeedMenu(false);
+          if (lastPointerTypeRef.current === 'touch') {
+            if (showControlsRef.current) {
+              setShowControls(false);
+              if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+            } else {
+              handleUserActivity();
+            }
+            return;
+          }
+          togglePlayPause();
+          handleUserActivity();
+        }}
+        onDoubleClick={() => {
+          if (lastPointerTypeRef.current === 'touch') return;
+          toggleFullscreen();
+        }}
         className="absolute inset-0 z-10 cursor-pointer"
         aria-label="Toggle Playback / Double Click Fullscreen"
       />
 
-      {/* 3. Center Animated Play/Pause Splash Feedback */}
-      {centerSplash && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none animate-ping">
-          <div className="w-16 h-16 rounded-full bg-black/70 backdrop-blur-md border border-white/20 flex items-center justify-center text-[#FF5F1F]">
-            {centerSplash === 'play' ? (
-              <Play className="w-8 h-8 fill-current ml-1" />
+      {/* 2b. Touch Center Play/Pause Button (visible only while HUD is active on coarse pointers) */}
+      {isReady && !playbackError && (
+        <div
+          className={`hidden [@media(pointer:coarse)]:flex absolute inset-0 z-[15] items-center justify-center pointer-events-none transition-opacity duration-200 ${
+            showControls && !centerSplash ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (showSpeedMenu) setShowSpeedMenu(false);
+              togglePlayPause();
+              handleUserActivity();
+            }}
+            className={`relative w-16 h-16 rounded-full yume-glass yume-glass--control flex items-center justify-center text-[#F2F2F2] hover:text-[#FF5F1F] yume-glass-press yume-glass-focus ${
+              showControls ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+          >
+            {isPlaying ? (
+              <Pause className="w-7 h-7 fill-current relative z-10" />
             ) : (
-              <Pause className="w-8 h-8 fill-current" />
+              <Play className="w-7 h-7 fill-current ml-0.5 relative z-10" />
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* 3. Center Animated Play/Pause Glass Feedback (transform & opacity only) */}
+      {centerSplash && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none animate-fade-in">
+          <div className="w-16 h-16 rounded-full yume-glass yume-glass--control flex items-center justify-center text-[#FF5F1F]">
+            {centerSplash === 'play' ? (
+              <Play className="w-7 h-7 fill-current ml-0.5 relative z-10" />
+            ) : (
+              <Pause className="w-7 h-7 fill-current relative z-10" />
             )}
           </div>
         </div>
@@ -729,7 +1042,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             href={`https://www.youtube.com/watch?v=${videoId}`}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#222222] border border-[#333333] hover:border-[#FF5F1F] text-xs font-semibold text-[#F2F2F2] rounded-xl transition-all"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 min-h-[44px] bg-[#222222] border border-[#333333] hover:border-[#FF5F1F] text-xs font-semibold text-[#F2F2F2] rounded-xl yume-glass-press yume-glass-focus"
           >
             <span>Watch on YouTube</span>
             <ExternalLink className="w-3.5 h-3.5 text-[#FF5F1F]" />
@@ -737,201 +1050,172 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         </div>
       )}
 
-      {/* 6. Comprehensive Media Controls Bar (Replicating YouTube desktop controls) */}
-      <div 
-        className={`absolute inset-x-0 bottom-0 z-20 transition-opacity duration-300 ease-out bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-8 pb-1.5 px-3 sm:px-4 ${
-          showControls ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
+      {/* 6a. Mobile Top-Right Glass Capsule for Captions & Speed (respects notch safe area in landscape) */}
+      <div
+        className={`sm:hidden absolute top-[max(10px,env(safe-area-inset-top))] right-[max(10px,env(safe-area-inset-right))] z-20 transition-opacity duration-200 ${controlsVisibilityClass}`}
       >
-        {/* Scrubber / Progress Bar */}
-        <div 
+        <div className="yume-glass yume-glass--control rounded-full p-1 flex items-center gap-0.5">
+          {renderCaptionsButton()}
+          {renderSpeedControl('down')}
+        </div>
+      </div>
+
+      {/* 6b. Bottom Scrubber + Shared Liquid Glass Control Capsules */}
+      <div
+        className={`absolute inset-x-0 bottom-0 z-20 transition-opacity duration-200 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-6 pb-[max(10px,env(safe-area-inset-bottom))] pl-[max(10px,env(safe-area-inset-left))] pr-[max(10px,env(safe-area-inset-right))] sm:pl-[max(16px,env(safe-area-inset-left))] sm:pr-[max(16px,env(safe-area-inset-right))] ${controlsVisibilityClass}`}
+      >
+        {/* Interactive Timeline Scrubber with 44px touch target & growing drag thumb */}
+        <div
           ref={progressBarRef}
-          onMouseDown={handleScrubberMouseDown}
-          onMouseMove={handleProgressMouseMove}
-          onMouseLeave={handleProgressMouseLeave}
-          className="group/scrubber relative w-full h-3 flex items-center cursor-pointer py-1"
+          role="slider"
+          tabIndex={0}
+          aria-label="Seek video timeline"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration || 0)}
+          aria-valuenow={Math.round(currentTime || 0)}
+          onKeyDown={handleScrubberKeyDown}
+          onPointerDown={handleScrubberPointerDown}
+          onPointerMove={handleProgressPointerMove}
+          onPointerLeave={handleProgressPointerLeave}
+          className="group/scrubber relative w-full min-h-[44px] flex items-center cursor-pointer touch-none select-none rounded-lg yume-glass-focus"
         >
-          {/* Hover timestamp tooltip */}
-          {hoverTime !== null && hoverPosPct !== null && (
-            <div 
-              className="absolute -top-6 px-1.5 py-0.5 bg-[#191919]/95 border border-[#333333] rounded text-[10px] font-mono text-white shadow-xl pointer-events-none -translate-x-1/2"
-              style={{ left: `${hoverPosPct}%` }}
+          {/* Active timestamp bubble positioned cleanly above fingertip / pointer */}
+          {activePreviewTime !== null && activePreviewPosPct !== null && (
+            <div
+              className="yume-glass yume-glass--dark absolute -top-9 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold text-[#F2F2F2] pointer-events-none whitespace-nowrap z-30"
+              style={{
+                left: `clamp(28px, ${activePreviewPosPct}%, calc(100% - 28px))`,
+                transform: 'translateX(-50%)',
+              }}
             >
-              {formatTime(hoverTime)}
+              <span className="relative z-10">{formatTime(activePreviewTime)}</span>
             </div>
           )}
 
-          {/* Background rail */}
-          <div className="w-full h-1 group-hover/scrubber:h-1.5 bg-white/20 rounded-full transition-all relative overflow-hidden">
-            {/* Played progress */}
-            <div 
-              className="absolute left-0 top-0 bottom-0 bg-[#FF5F1F] rounded-full"
-              style={{ width: `${progressPct}%` }}
+          {/* Track Rail (scales smoothly on Y via transform only) */}
+          <div
+            className={`w-full h-1.5 rounded-full bg-white/25 overflow-hidden relative transition-transform duration-150 origin-center ${
+              isScrubbing || hoverTime !== null ? 'scale-y-[1.35]' : 'scale-y-100'
+            }`}
+          >
+            <div
+              className="w-full h-full bg-[#FF5F1F] origin-left"
+              style={{ transform: `scaleX(${displayRatio})` }}
             />
           </div>
 
-          {/* Scrubber thumb */}
-          <div 
-            className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-[#FF5F1F] rounded-full shadow-md scale-0 group-hover/scrubber:scale-100 transition-transform -ml-1.5 pointer-events-none"
-            style={{ left: `${progressPct}%` }}
+          {/* Scrubber Thumb (grows cleanly while dragging via transform-only scale) */}
+          <div
+            className="absolute top-1/2 w-3.5 h-3.5 rounded-full bg-[#FF5F1F] ring-2 ring-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.65)] pointer-events-none transition-transform duration-150"
+            style={{
+              left: `${displayPct}%`,
+              transform: `translate(-50%, -50%) scale(${
+                isScrubbing ? 1.75 : hoverTime !== null ? 1.25 : 0.9
+              })`,
+            }}
           />
         </div>
 
-        {/* Control Buttons Row */}
-        <div className="flex items-center justify-between mt-1 text-white">
-          {/* Left Controls: Play/Pause, Next, Volume, Time */}
-          <div className="flex items-center gap-1 sm:gap-2">
-            {/* Play/Pause */}
-            <button 
+        {/* Control Groups Row */}
+        <div className="flex items-center justify-between gap-2 -mt-1 text-[#F2F2F2]">
+          {/* Left Shared Glass Capsule: Play/Pause, Next, Volume, Time */}
+          <div className="yume-glass yume-glass--control rounded-full px-1.5 py-0.5 flex items-center gap-0.5 sm:gap-1 min-w-0 shrink">
+            <button
               type="button"
               onClick={togglePlayPause}
-              className="p-1.5 hover:text-[#FF5F1F] transition-colors rounded-lg active:scale-90"
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#F2F2F2] hover:text-[#FF5F1F] yume-glass-press yume-glass-focus"
               title={isPlaying ? 'Pause (k / Space)' : 'Play (k / Space)'}
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
-                <Pause className="w-5 h-5 fill-current" />
+                <Pause className="w-5 h-5 fill-current relative z-10" />
               ) : (
-                <Play className="w-5 h-5 fill-current ml-0.5" />
+                <Play className="w-5 h-5 fill-current ml-0.5 relative z-10" />
               )}
             </button>
 
-            {/* Next Video */}
             {onNextVideo && (
-              <button 
+              <button
                 type="button"
                 onClick={onNextVideo}
-                className="p-1.5 hover:text-[#FF5F1F] transition-colors rounded-lg active:scale-90"
+                className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#F2F2F2] hover:text-[#FF5F1F] yume-glass-press yume-glass-focus"
                 title="Next video (Shift+N)"
                 aria-label="Next video"
               >
-                <SkipForward className="w-5 h-5 fill-current" />
+                <SkipForward className="w-5 h-5 fill-current relative z-10" />
               </button>
             )}
 
-            {/* Volume + Expandable Slider */}
             <div className="group/vol flex items-center">
-              <button 
+              <button
                 type="button"
                 onClick={toggleMute}
-                className="p-1.5 hover:text-[#FF5F1F] transition-colors rounded-lg active:scale-90"
+                className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#F2F2F2] hover:text-[#FF5F1F] yume-glass-press yume-glass-focus"
                 title={isMuted ? 'Unmute (m)' : 'Mute (m)'}
                 aria-label={isMuted ? 'Unmute' : 'Mute'}
               >
                 {isMuted || volume === 0 ? (
-                  <VolumeX className="w-5 h-5 text-[#FF5F1F]" />
+                  <VolumeX className="w-5 h-5 text-[#FF5F1F] relative z-10" />
                 ) : volume < 50 ? (
-                  <Volume1 className="w-5 h-5" />
+                  <Volume1 className="w-5 h-5 relative z-10" />
                 ) : (
-                  <Volume2 className="w-5 h-5" />
+                  <Volume2 className="w-5 h-5 relative z-10" />
                 )}
               </button>
 
-              <div className="w-0 group-hover/vol:w-16 sm:group-hover/vol:w-20 overflow-hidden transition-all duration-200 flex items-center ml-1">
-                <input 
+              <div className="hidden sm:flex items-center w-0 group-hover/vol:w-16 group-focus-within/vol:w-16 opacity-0 group-hover/vol:opacity-100 group-focus-within/vol:opacity-100 overflow-hidden transition-opacity duration-150 pr-1">
+                <input
                   type="range"
                   min="0"
                   max="100"
                   value={isMuted ? 0 : volume}
                   onChange={handleVolumeChange}
-                  className="w-16 sm:w-20 h-1 bg-white/30 rounded-lg appearance-none accent-[#FF5F1F] cursor-pointer"
+                  className="w-14 h-1 bg-white/30 rounded-lg appearance-none accent-[#FF5F1F] cursor-pointer yume-glass-focus"
                   title={`Volume ${volume}%`}
+                  aria-label="Volume"
                 />
               </div>
             </div>
 
-            {/* Time Counter: 0:02 / 23:57 */}
-            <span className="text-[11px] sm:text-xs font-mono text-white/90 ml-1.5 select-none font-medium">
+            <span className="text-[11px] sm:text-xs font-mono text-[#F2F2F2]/95 px-1.5 sm:px-2 select-none font-medium whitespace-nowrap">
               {formatTime(currentTime)} / {formatTime(duration)}
             </span>
           </div>
 
-          {/* Right Controls: Captions, Speed, Theater, Fullscreen */}
-          <div className="flex items-center gap-1 sm:gap-1.5 relative">
-            {/* Captions On/Off Toggle */}
-            <button
-              type="button"
-              onClick={toggleCaptions}
-              className={`relative p-1.5 rounded-lg transition-colors active:scale-90 ${
-                captionsEnabled
-                  ? 'text-[#FF5F1F] bg-[#292929]'
-                  : 'text-white/85 hover:text-[#FF5F1F]'
-              }`}
-              title={captionsEnabled ? 'Subtitles/closed captions (c) — On' : 'Subtitles/closed captions (c) — Off'}
-              aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
-              aria-pressed={captionsEnabled}
-            >
-              {captionsEnabled ? (
-                <Captions className="w-5 h-5" />
-              ) : (
-                <CaptionsOff className="w-5 h-5" />
-              )}
-              {captionsEnabled && (
-                <span className="absolute bottom-0.5 left-1.5 right-1.5 h-0.5 rounded-full bg-[#FF5F1F]" />
-              )}
-            </button>
-
-            {/* Speed Selector */}
-            <div className="relative">
-              <button 
-                type="button"
-                onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-                className="px-2 py-1 text-xs font-medium hover:text-[#FF5F1F] rounded-lg transition-colors flex items-center gap-1"
-                title="Playback speed"
-              >
-                <Gauge className="w-4 h-4" />
-                <span>{playbackRate}x</span>
-              </button>
-
-              {showSpeedMenu && (
-                <div className="absolute bottom-full mb-2 right-0 bg-[#1c1c1c] border border-[#333333] rounded-xl py-1 px-1 shadow-2xl z-30 min-w-[80px] animate-fade-in">
-                  {PLAYBACK_RATES.map((rate) => (
-                    <button
-                      key={rate}
-                      type="button"
-                      onClick={() => handleSetRate(rate)}
-                      className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        playbackRate === rate
-                          ? 'bg-[#FF5F1F] text-white font-semibold'
-                          : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929]'
-                      }`}
-                    >
-                      {rate}x
-                    </button>
-                  ))}
-                </div>
+          {/* Right Shared Glass Capsule: Captions, Speed, Theater, Fullscreen */}
+          <div className="yume-glass yume-glass--control rounded-full px-1.5 py-0.5 flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <div className="hidden sm:flex items-center gap-0.5">
+              {renderCaptionsButton()}
+              {renderSpeedControl('up')}
+              {onToggleTheater && (
+                <button
+                  type="button"
+                  onClick={onToggleTheater}
+                  className={`relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full yume-glass-press yume-glass-focus ${
+                    isTheaterMode
+                      ? 'text-[#FF5F1F] bg-white/10'
+                      : 'text-[#F2F2F2]/90 hover:text-[#FF5F1F]'
+                  }`}
+                  title="Theater mode (t)"
+                  aria-label="Theater mode"
+                  aria-pressed={isTheaterMode}
+                >
+                  <Tv className="w-5 h-5 relative z-10" />
+                </button>
               )}
             </div>
 
-            {/* Theater Mode Toggle */}
-            {onToggleTheater && (
-              <button 
-                type="button"
-                onClick={onToggleTheater}
-                className={`p-1.5 rounded-lg transition-colors ${
-                  isTheaterMode 
-                    ? 'text-[#FF5F1F] bg-[#292929]' 
-                    : 'text-white hover:text-[#FF5F1F]'
-                }`}
-                title="Theater mode (t)"
-                aria-label="Theater mode"
-              >
-                <Tv className="w-5 h-5" />
-              </button>
-            )}
-
-            {/* Fullscreen Toggle */}
-            <button 
+            <button
               type="button"
               onClick={toggleFullscreen}
-              className="p-1.5 hover:text-[#FF5F1F] transition-colors rounded-lg active:scale-90"
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#F2F2F2] hover:text-[#FF5F1F] yume-glass-press yume-glass-focus"
               title={isFullscreen ? 'Exit fullscreen (f)' : 'Fullscreen (f)'}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
             >
               {isFullscreen ? (
-                <Minimize className="w-5 h-5" />
+                <Minimize className="w-5 h-5 relative z-10" />
               ) : (
-                <Maximize className="w-5 h-5" />
+                <Maximize className="w-5 h-5 relative z-10" />
               )}
             </button>
           </div>

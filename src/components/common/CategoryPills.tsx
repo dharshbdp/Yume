@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { Category } from '../../types';
+import { triggerHaptic } from '../../utils/haptics';
 
 interface CategoryPillsProps {
   selectedCategory: Category;
@@ -25,7 +26,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const selectedBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Smoothly center the active category pill in the horizontal scroll container
+  // Smoothly center the active category pill when overflowing horizontally
   useEffect(() => {
     if (selectedBtnRef.current && containerRef.current) {
       const container = containerRef.current;
@@ -34,40 +35,56 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
       const btnWidth = btn.offsetWidth;
       const containerWidth = container.offsetWidth;
       const scrollTarget = btnLeft - containerWidth / 2 + btnWidth / 2;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       container.scrollTo({
         left: Math.max(0, scrollTarget),
-        behavior: 'smooth',
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
       });
     }
   }, [selectedCategory]);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full overflow-x-auto no-scrollbar py-2 border-b border-[#222222] bg-[#191919] overscroll-x-contain"
-      style={{
-        WebkitOverflowScrolling: 'touch',
-        overscrollBehaviorX: 'contain',
-      }}
-    >
-      <div className="flex items-center gap-2 px-3.5 sm:px-6 lg:px-8 w-max">
-        {CATEGORIES.map((category) => {
-          const isSelected = selectedCategory === category;
-          return (
-            <button
-              key={category}
-              ref={isSelected ? selectedBtnRef : undefined}
-              onClick={() => onSelectCategory(category)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-95 min-h-[34px] flex items-center justify-center ${
-                isSelected
-                  ? 'bg-[#FF5F1F] text-white shadow-sm font-semibold'
-                  : 'bg-[#222222] text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929] border border-[#2e2e2e]'
-              }`}
-            >
-              {category}
-            </button>
-          );
-        })}
+    <div className="w-full border-b border-[#242424] bg-[#191919]">
+      {/* Aligned cleanly to the exact centered container and gutters as Header & Shelves */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div
+          ref={containerRef}
+          role="tablist"
+          aria-label="Video categories"
+          className="w-full overflow-x-auto no-scrollbar py-2 overscroll-x-contain"
+          style={{
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehaviorX: 'contain',
+          }}
+        >
+          <div className="flex items-center gap-2 w-max">
+            {CATEGORIES.map((category) => {
+              const isSelected = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  ref={isSelected ? selectedBtnRef : undefined}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectCategory(category);
+                  }}
+                  className={`px-3.5 rounded-full text-[13px] whitespace-nowrap h-[44px] lg:h-[34px] [@media(pointer:coarse)]:h-[44px] flex items-center justify-center border transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] yume-glass-focus ${
+                    isSelected
+                      ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white font-semibold'
+                      : 'bg-[#1E1E1E] border-[#272727] text-[#A8A8A8] hover:bg-[#262626] hover:border-[#333333] hover:text-[#F2F2F2] font-medium'
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

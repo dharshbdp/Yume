@@ -480,7 +480,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       {/* 9:16 Video Container with Tap Listener */}
       <div 
         onClick={handleVideoTap}
-        className="relative w-full h-full aspect-[9/16] bg-[#111111] overflow-hidden cursor-pointer"
+        className="relative h-full max-w-full mx-auto aspect-[9/16] bg-[#111111] overflow-hidden cursor-pointer"
       >
         <iframe
           ref={iframeRef}

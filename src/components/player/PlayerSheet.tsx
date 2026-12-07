@@ -94,6 +94,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
   const [channelSubscribers, setChannelSubscribers] = useState<string>('');
 
   // Theater Mode state
+  const [isVideoFullscreen, setIsVideoFullscreen] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('yume_theater_mode') === 'true';
@@ -239,6 +240,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
       }
 
       if (e.key === 'Escape') {
+        if (isVideoFullscreen) return;
         e.preventDefault();
         minimizePlayer();
       }
@@ -246,7 +248,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlayerOpen, minimizePlayer]);
+  }, [isPlayerOpen, isVideoFullscreen, minimizePlayer]);
 
   if (!currentVideo) return null;
 
@@ -395,88 +397,97 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
         </div>
       </div>
 
-      {/* Action Buttons Row: Like/Dislike, Save, Theater Mode, Speed, Share */}
+      {/* Action Buttons Row: Like/Dislike, Save, Theater Mode, Speed, Share (shared Liquid Glass capsules) */}
       <div className="flex items-center flex-wrap gap-2 pt-0.5 relative">
         {/* Segmented Like / Dislike */}
-        <div className="flex items-center rounded-xl bg-[#222222] border border-[#333333] overflow-hidden min-h-[44px]">
+        <div className="flex items-center rounded-full yume-glass yume-glass--control overflow-hidden min-h-[44px]">
           <button
             type="button"
             onClick={handleToggleLike}
-            className={`flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              userLiked ? 'text-[#FF5F1F] bg-[#292929]' : 'text-[#F2F2F2] hover:bg-[#292929]'
+            className={`relative flex items-center gap-1.5 px-4 min-h-[44px] text-xs font-semibold rounded-l-full yume-glass-press yume-glass-focus ${
+              userLiked ? 'text-[#FF5F1F] bg-white/10' : 'text-[#F2F2F2] hover:text-[#FF5F1F]'
             }`}
             title="I like this"
+            aria-pressed={userLiked}
           >
-            <ThumbsUp className={`w-4 h-4 ${userLiked ? 'fill-current text-[#FF5F1F]' : ''}`} />
-            <span>{formattedLikeText}</span>
+            <ThumbsUp className={`w-4 h-4 relative z-10 ${userLiked ? 'fill-current text-[#FF5F1F]' : ''}`} />
+            <span className="relative z-10">{formattedLikeText}</span>
           </button>
-          <div className="w-[1px] h-5 bg-[#333333]" />
+          <div className="w-[1px] h-5 bg-white/15" />
           <button
             type="button"
             onClick={handleToggleDislike}
-            className={`px-3 py-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              userDisliked ? 'text-[#FF5F1F] bg-[#292929]' : 'text-[#F2F2F2] hover:bg-[#292929]'
+            className={`relative px-3.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-xs font-semibold rounded-r-full yume-glass-press yume-glass-focus ${
+              userDisliked ? 'text-[#FF5F1F] bg-white/10' : 'text-[#F2F2F2] hover:text-[#FF5F1F]'
             }`}
             title="I dislike this"
+            aria-label="Dislike video"
+            aria-pressed={userDisliked}
           >
-            <ThumbsDown className={`w-4 h-4 ${userDisliked ? 'fill-current text-[#FF5F1F]' : ''}`} />
+            <ThumbsDown className={`w-4 h-4 relative z-10 ${userDisliked ? 'fill-current text-[#FF5F1F]' : ''}`} />
           </button>
         </div>
 
         {/* Save Button */}
         <button
+          type="button"
           onClick={handleToggleSave}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-semibold border transition-all active:scale-95 min-h-[44px] ${
+          className={`relative flex items-center justify-center gap-2 px-4 rounded-full text-xs font-semibold min-h-[44px] min-w-[44px] yume-glass yume-glass--control yume-glass-press yume-glass-focus ${
             saved
-              ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
-              : 'bg-[#222222] border-[#333333] text-[#F2F2F2] hover:bg-[#292929]'
+              ? 'ring-1 ring-[#FF5F1F]/70 text-[#FF5F1F]'
+              : 'text-[#F2F2F2] hover:text-[#FF5F1F]'
           }`}
+          aria-pressed={saved}
         >
-          {saved ? <Check className="w-4 h-4 stroke-[3]" /> : <Bookmark className="w-4 h-4" />}
-          <span>{saved ? 'Saved' : 'Save'}</span>
+          {saved ? <Check className="w-4 h-4 stroke-[3] relative z-10" /> : <Bookmark className="w-4 h-4 relative z-10" />}
+          <span className="relative z-10">{saved ? 'Saved' : 'Save'}</span>
         </button>
 
         {/* Theater Mode Toggle Button */}
         <button
           type="button"
           onClick={toggleTheaterMode}
-          className={`hidden sm:flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-semibold border transition-all active:scale-95 min-h-[44px] ${
+          className={`relative hidden sm:flex items-center justify-center gap-1.5 px-4 rounded-full text-xs font-semibold min-h-[44px] min-w-[44px] yume-glass yume-glass--control yume-glass-press yume-glass-focus ${
             isTheaterMode
-              ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white shadow-md'
-              : 'bg-[#222222] border-[#333333] text-[#F2F2F2] hover:bg-[#292929]'
+              ? 'ring-1 ring-[#FF5F1F]/70 text-[#FF5F1F]'
+              : 'text-[#F2F2F2] hover:text-[#FF5F1F]'
           }`}
           title="Theater mode (t)"
+          aria-pressed={isTheaterMode}
         >
-          <Tv className="w-4 h-4" />
-          <span>Theater</span>
+          <Tv className="w-4 h-4 relative z-10" />
+          <span className="relative z-10">Theater</span>
         </button>
 
         {/* Speed selector */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-            className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all active:scale-95 min-h-[44px] ${
+            className={`relative flex items-center justify-center gap-1.5 px-3.5 rounded-full text-xs font-semibold min-h-[44px] min-w-[44px] yume-glass yume-glass--control yume-glass-press yume-glass-focus ${
               playbackRate !== 1
-                ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white'
-                : 'bg-[#222222] border-[#333333] text-[#F2F2F2] hover:bg-[#292929]'
+                ? 'ring-1 ring-[#FF5F1F]/70 text-[#FF5F1F]'
+                : 'text-[#F2F2F2] hover:text-[#FF5F1F]'
             }`}
             title="Playback speed"
+            aria-expanded={showSpeedMenu}
           >
-            <Gauge className="w-4 h-4" />
-            <span>{playbackRate}x</span>
+            <Gauge className="w-4 h-4 relative z-10" />
+            <span className="relative z-10">{playbackRate}x</span>
           </button>
 
           {/* Dropdown menu */}
           {showSpeedMenu && (
-            <div className="absolute bottom-full mb-2 right-0 bg-[#222222] border border-[#333333] rounded-xl py-1 px-1 shadow-2xl z-30 min-w-[90px] animate-fade-in">
+            <div className="absolute bottom-full mb-2 right-0 yume-glass yume-glass--dark rounded-2xl p-1.5 z-30 min-w-[96px] animate-fade-in">
               {PLAYBACK_RATES.map((rate) => (
                 <button
                   key={rate}
+                  type="button"
                   onClick={() => handleSetRate(rate)}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                  className={`relative w-full min-h-[44px] text-left px-3 py-2 rounded-xl text-xs font-medium yume-glass-press yume-glass-focus ${
                     playbackRate === rate
                       ? 'bg-[#FF5F1F] text-white font-semibold'
-                      : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#292929]'
+                      : 'text-[#E5E5E5] hover:text-[#F2F2F2] hover:bg-white/10'
                   }`}
                 >
                   {rate}x
@@ -488,11 +499,12 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
 
         {/* Share Button */}
         <button
+          type="button"
           onClick={handleShare}
-          className="flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs font-semibold bg-[#222222] border border-[#333333] text-[#F2F2F2] hover:bg-[#292929] active:scale-95 transition-all min-h-[44px]"
+          className="relative flex items-center justify-center gap-2 px-4 rounded-full text-xs font-semibold text-[#F2F2F2] hover:text-[#FF5F1F] min-h-[44px] min-w-[44px] yume-glass yume-glass--control yume-glass-press yume-glass-focus"
         >
-          <Share2 className="w-4 h-4" />
-          <span>Share</span>
+          <Share2 className="w-4 h-4 relative z-10" />
+          <span className="relative z-10">Share</span>
         </button>
       </div>
 
@@ -691,9 +703,9 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
 
   return (
     <div 
-      className={`fixed inset-0 z-50 bg-[#191919] flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+      className={`fixed inset-0 z-50 bg-[#191919] flex flex-col overflow-hidden transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
         isPlayerOpen 
-          ? 'translate-y-0 opacity-100 pointer-events-auto' 
+          ? `${isVideoFullscreen ? '[transform:none]' : 'translate-y-0'} opacity-100 pointer-events-auto`
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
       style={{
@@ -701,44 +713,48 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
         maxHeight: '100dvh',
       }}
     >
-      {/* Top Header Bar */}
-      <div className="shrink-0 h-11 px-3 sm:px-6 flex items-center justify-between bg-[#191919] border-b border-[#222222] max-w-7xl mx-auto w-full z-30 pt-[env(safe-area-inset-top,0px)]">
-        <button
-          onClick={() => {
-            triggerHaptic('selection');
-            minimizePlayer();
-          }}
-          className="p-2 -ml-1 text-[#A0A0A0] hover:text-[#F2F2F2] rounded-full active:scale-90 transition-transform min-w-[44px] min-h-[44px] flex items-center justify-center"
-          aria-label="Minimize player"
-        >
-          <ChevronDown className="w-5 h-5" />
-        </button>
+      {/* Top Header Bar (hidden in fullscreen so nothing overlaps video) */}
+      {!isVideoFullscreen && (
+        <div className="relative shrink-0 min-h-[48px] px-3 sm:px-6 flex items-center justify-between yume-glass yume-glass--dark border-x-0 border-t-0 max-w-7xl mx-auto w-full z-30 pt-[env(safe-area-inset-top,0px)]">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('selection');
+              minimizePlayer();
+            }}
+            className="relative -ml-1 text-[#F2F2F2]/85 hover:text-[#FF5F1F] rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center yume-glass-press yume-glass-focus"
+            aria-label="Minimize player"
+          >
+            <ChevronDown className="w-5 h-5 relative z-10" />
+          </button>
 
-        <span className="text-[11px] font-semibold text-[#A0A0A0] tracking-wider uppercase">
-          Now Playing {isTheaterMode && <span className="text-[#FF5F1F] font-normal">• Theater Mode</span>}
-        </span>
+          <span className="relative z-10 text-[11px] font-semibold text-[#D0D0D0] tracking-wider uppercase">
+            Now Playing {isTheaterMode && <span className="text-[#FF5F1F] font-normal">• Theater Mode</span>}
+          </span>
 
-        <button
-          onClick={handleShare}
-          className="p-2 -mr-1 text-[#A0A0A0] hover:text-[#FF5F1F] rounded-full active:scale-90 transition-transform min-w-[44px] min-h-[44px] flex items-center justify-center"
-          aria-label="Share video"
-        >
-          <Share2 className="w-4 h-4" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleShare}
+            className="relative -mr-1 text-[#F2F2F2]/85 hover:text-[#FF5F1F] rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center yume-glass-press yume-glass-focus"
+            aria-label="Share video"
+          >
+            <Share2 className="w-4 h-4 relative z-10" />
+          </button>
+        </div>
+      )}
 
-      {/* Main Content: Responsive layout with Theater Mode Support */}
+      {/* Main Content: Responsive layout with Theater Mode & Mobile Landscape Support */}
       <div className="flex-1 overflow-y-auto overscroll-contain w-full">
         {isTheaterMode ? (
           /* THEATER MODE LAYOUT: Full-width cinema player on top with strictly bounded 16:9 aspect ratio */
           <div className="w-full pb-36 sm:pb-28">
             <div className="w-full bg-black flex justify-center border-b border-[#292929] shadow-2xl">
               <div 
-                className="w-full flex items-center justify-center mx-auto"
+                className="yume-player-stage w-full flex items-center justify-center mx-auto"
                 style={{
-                  height: 'calc(100vh - 120px)',
-                  maxHeight: 'calc(100vh - 120px)',
-                  maxWidth: 'calc((100vh - 120px) * 16 / 9)',
+                  height: 'calc(100dvh - 120px)',
+                  maxHeight: 'calc(100dvh - 120px)',
+                  maxWidth: 'calc((100dvh - 120px) * 16 / 9)',
                   aspectRatio: '16 / 9',
                 }}
               >
@@ -748,6 +764,8 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
                   isTheaterMode={true}
                   onToggleTheater={toggleTheaterMode}
                   onNextVideo={handlePlayNextVideo}
+                  onFullscreenChange={setIsVideoFullscreen}
+                  isActive={isPlayerOpen}
                 />
               </div>
             </div>
@@ -762,16 +780,18 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
             </div>
           </div>
         ) : (
-          /* STANDARD LAYOUT: 2-column on desktop, left column has sticky player + metadata */
+          /* STANDARD LAYOUT: 2-column on desktop; fits cleanly on short mobile landscape viewports */
           <div className="max-w-7xl mx-auto lg:grid lg:grid-cols-12 lg:gap-8 lg:p-6 pb-36 sm:pb-28">
             <div className="lg:col-span-8 space-y-3.5">
-              <div className="shrink-0 w-full aspect-video bg-black sticky top-0 z-20 sm:static lg:rounded-2xl lg:overflow-hidden shadow-xl border-b border-[#292929] lg:border-none transition-all duration-200">
+              <div className="yume-player-stage shrink-0 w-full aspect-video bg-black sticky top-0 z-20 sm:static lg:rounded-2xl lg:overflow-hidden shadow-xl border-b border-[#292929] lg:border-none">
                 <VideoPlayer 
                   videoId={currentVideo.id} 
                   onEnded={handlePlayNextVideo}
                   isTheaterMode={false}
                   onToggleTheater={toggleTheaterMode}
                   onNextVideo={handlePlayNextVideo}
+                  onFullscreenChange={setIsVideoFullscreen}
+                  isActive={isPlayerOpen}
                 />
               </div>
               {renderVideoMetadata()}

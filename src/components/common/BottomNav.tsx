@@ -1,7 +1,7 @@
 import React from 'react';
-import { Home, Zap, Users, Search, Bookmark } from 'lucide-react';
 import { Screen } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import { PRIMARY_NAV_ITEMS } from '../../utils/navigation';
 
 interface BottomNavProps {
   currentScreen: Screen;
@@ -9,70 +9,61 @@ interface BottomNavProps {
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({ currentScreen, onSelectScreen }) => {
-  const navItems = [
-    {
-      id: 'home' as Screen,
-      label: 'Home',
-      icon: Home,
-    },
-    {
-      id: 'shorts' as Screen,
-      label: 'Shorts',
-      icon: Zap,
-    },
-    {
-      id: 'subscriptions' as Screen,
-      label: 'Subscriptions',
-      icon: Users,
-    },
-    {
-      id: 'search' as Screen,
-      label: 'Search',
-      icon: Search,
-    },
-    {
-      id: 'library' as Screen,
-      label: 'Library',
-      icon: Bookmark,
-    },
-  ];
+  const activeIndex = Math.max(
+    0,
+    PRIMARY_NAV_ITEMS.findIndex((item) => item.id === currentScreen)
+  );
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 md:left-1/2 md:-translate-x-1/2 md:max-w-sm md:bottom-5 md:rounded-full md:border md:border-[#333333] md:shadow-2xl z-40 bg-[#191919]/95 backdrop-blur-lg border-t border-[#292929] pb-[max(env(safe-area-inset-bottom,0px),8px)] md:pb-2 pt-2 px-6 transition-all duration-200 touch-manipulation">
-      <div className="max-w-md mx-auto flex items-center justify-around">
-        {navItems.map((item) => {
+    <nav
+      aria-label="Primary navigation"
+      className="lg:hidden fixed bottom-[max(env(safe-area-inset-bottom,0px),10px)] left-3 right-3 mx-auto max-w-[420px] z-40 yume-glass rounded-full p-1.5 touch-manipulation"
+    >
+      <div className="relative z-10 grid grid-cols-5 items-center">
+        {/* Single rounded selection capsule that slides immediately to the active item */}
+        <span
+          aria-hidden="true"
+          data-testid="bottom-nav-indicator"
+          className="yume-glass-indicator pointer-events-none absolute top-0 bottom-0 left-0 w-1/5 rounded-full"
+          style={{
+            transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
+          }}
+        />
+
+        {PRIMARY_NAV_ITEMS.map((item) => {
           const isActive = currentScreen === item.id;
           const Icon = item.icon;
 
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 onSelectScreen(item.id);
               }}
-              className="relative flex flex-col items-center justify-center min-w-[64px] min-h-[48px] py-1 px-3 group transition-colors"
+              className="relative z-10 flex flex-col items-center justify-center min-w-0 min-h-[48px] py-1.5 px-1 rounded-full group select-none yume-glass-press yume-glass-focus"
               aria-label={item.label}
+              aria-current={isActive ? 'page' : undefined}
             >
-              <div
-                className={`transition-all duration-200 ${
+              <span
+                className={`transition-transform duration-150 ${
                   isActive
                     ? 'text-[#FF5F1F] scale-105'
-                    : 'text-[#A0A0A0] group-hover:text-[#F2F2F2] group-active:scale-95'
+                    : 'text-[#E5E5E5]/85 group-hover:text-[#F2F2F2]'
                 }`}
               >
-                <Icon className="w-5 h-5 stroke-[2]" />
-              </div>
+                <Icon className="w-[19px] h-[19px] stroke-[2]" />
+              </span>
               <span
-                className={`text-[10px] mt-1 tracking-wide font-medium transition-colors ${
-                  isActive ? 'text-[#F2F2F2]' : 'text-[#A0A0A0]/70'
+                className={`text-[9.5px] sm:text-[10px] mt-0.5 leading-tight tracking-tight truncate max-w-full [text-shadow:0_1px_2px_rgba(0,0,0,0.85)] transition-opacity duration-150 ${
+                  isActive
+                    ? 'text-[#F2F2F2] font-semibold opacity-100'
+                    : 'text-[#D8D8D8] font-medium opacity-80 group-hover:opacity-100'
                 }`}
               >
                 {item.label}
               </span>
-              {isActive && (
-                <span className="absolute bottom-0 w-4 h-[2px] rounded-full bg-[#FF5F1F] transition-all" />
-              )}
             </button>
           );
         })}

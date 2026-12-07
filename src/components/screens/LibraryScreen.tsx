@@ -166,105 +166,111 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const recentWatched = history.slice(0, 5);
 
   return (
-    <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-36' : 'pb-24'}`}>
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+    <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-safe-nav-player lg:pb-24' : 'pb-safe-nav lg:pb-14'}`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
-        {/* Navigation Tabs Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#292929] pb-3 gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+        {/* Navigation Tabs Bar (Liquid Glass Capsules) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-1 sm:mx-0 sm:px-0">
             {/* Local Device Tabs */}
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 setActiveTab('history');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+              className={`relative flex items-center gap-1.5 px-3.5 rounded-full text-xs font-medium whitespace-nowrap min-h-[44px] yume-glass yume-glass-press yume-glass-focus ${
                 activeTab === 'history'
-                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+                  ? 'yume-glass--accent text-white font-semibold'
+                  : 'yume-glass--control text-[#E2E2E2] hover:text-[#F2F2F2]'
               }`}
             >
-              <History className="w-3.5 h-3.5" />
-              <span>History ({history.length})</span>
+              <History className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">History ({history.length})</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 setActiveTab('saved');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+              className={`relative flex items-center gap-1.5 px-3.5 rounded-full text-xs font-medium whitespace-nowrap min-h-[44px] yume-glass yume-glass-press yume-glass-focus ${
                 activeTab === 'saved'
-                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+                  ? 'yume-glass--accent text-white font-semibold'
+                  : 'yume-glass--control text-[#E2E2E2] hover:text-[#F2F2F2]'
               }`}
             >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Saved ({savedVideos.length})</span>
+              <Bookmark className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">Saved ({savedVideos.length})</span>
             </button>
 
             {/* Visual Divider */}
-            <div className="h-4 w-px bg-[#333333] mx-1 shrink-0" />
+            <div className="h-5 w-px bg-white/15 mx-0.5 shrink-0" />
 
             {/* Cloud YouTube Tabs */}
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 setActiveTab('liked');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+              className={`relative flex items-center gap-1.5 px-3.5 rounded-full text-xs font-medium whitespace-nowrap min-h-[44px] yume-glass yume-glass-press yume-glass-focus ${
                 activeTab === 'liked'
-                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+                  ? 'yume-glass--accent text-white font-semibold'
+                  : 'yume-glass--control text-[#E2E2E2] hover:text-[#F2F2F2]'
               }`}
             >
-              <Heart className="w-3.5 h-3.5" />
-              <span>Liked {isAuthenticated && likedVideos.length > 0 ? `(${likedVideos.length})` : ''}</span>
+              <Heart className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">Liked {isAuthenticated && likedVideos.length > 0 ? `(${likedVideos.length})` : ''}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 setActiveTab('playlists');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+              className={`relative flex items-center gap-1.5 px-3.5 rounded-full text-xs font-medium whitespace-nowrap min-h-[44px] yume-glass yume-glass-press yume-glass-focus ${
                 activeTab === 'playlists'
-                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+                  ? 'yume-glass--accent text-white font-semibold'
+                  : 'yume-glass--control text-[#E2E2E2] hover:text-[#F2F2F2]'
               }`}
             >
-              <ListVideo className="w-3.5 h-3.5" />
-              <span>Playlists {isAuthenticated && playlists.length > 0 ? `(${playlists.length})` : ''}</span>
+              <ListVideo className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">Playlists {isAuthenticated && playlists.length > 0 ? `(${playlists.length})` : ''}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 setActiveTab('subscriptions');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+              className={`relative flex items-center gap-1.5 px-3.5 rounded-full text-xs font-medium whitespace-nowrap min-h-[44px] yume-glass yume-glass-press yume-glass-focus ${
                 activeTab === 'subscriptions'
-                  ? 'bg-[#FF5F1F] text-white font-semibold shadow-sm'
-                  : 'text-[#A0A0A0] hover:text-[#F2F2F2] hover:bg-[#222222]'
+                  ? 'yume-glass--accent text-white font-semibold'
+                  : 'yume-glass--control text-[#E2E2E2] hover:text-[#F2F2F2]'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>Subscriptions {isAuthenticated && subscriptions.length > 0 ? `(${subscriptions.length})` : ''}</span>
+              <Users className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">Subscriptions {isAuthenticated && subscriptions.length > 0 ? `(${subscriptions.length})` : ''}</span>
             </button>
           </div>
 
           {/* Clear History Button (Only for History Tab) */}
           {activeTab === 'history' && history.length > 0 && (
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('selection');
                 setShowClearConfirm(true);
               }}
-              className="flex items-center gap-1 text-xs text-[#A0A0A0] hover:text-[#FF5F1F] transition-colors p-1 shrink-0 self-end sm:self-auto"
+              className="relative flex items-center gap-1.5 text-xs text-[#D0D0D0] hover:text-[#FF5F1F] min-h-[44px] px-3.5 rounded-full yume-glass yume-glass--control yume-glass-press yume-glass-focus shrink-0 self-end sm:self-auto"
               title="Clear all watch history"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear History</span>
+              <Trash2 className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">Clear History</span>
             </button>
           )}
         </div>
