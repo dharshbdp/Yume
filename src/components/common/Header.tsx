@@ -68,16 +68,18 @@ export const Header: React.FC<HeaderProps> = ({
       tabRefs.current.forEach((btn) => btn && ro?.observe(btn));
     }
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
     document.fonts?.ready?.then(handleResize).catch(() => {});
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
     };
   }, [measureIndicator]);
 
   return (
     <header className="sticky top-0 z-30 bg-[#191919]/92 backdrop-blur-md border-b border-[#252525] pt-[env(safe-area-inset-top,0px)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+      <div className="yume-header-inner max-w-7xl mx-auto yume-safe-x h-14 sm:h-16 flex items-center justify-between gap-3">
         {/* Left Brand (aligned flush to shared container edge, quiet treatment) */}
         <button
           type="button"
@@ -92,15 +94,15 @@ export const Header: React.FC<HeaderProps> = ({
             YUME
             <span className="w-1.5 h-1.5 rounded-full bg-[#FF5F1F]" />
           </span>
-          <span className="hidden sm:inline-block text-[11px] font-medium uppercase tracking-widest text-[#A0A0A0]/70 pl-2 border-l border-[#333333]">
+          <span className="yume-brand-badge hidden sm:inline-block text-[11px] font-medium uppercase tracking-widest text-[#A0A0A0]/70 pl-2 border-l border-[#333333]">
             Editorial
           </span>
         </button>
 
-        {/* Center Desktop Primary Navigation (natural label widths; yields to BottomNav below lg) */}
+        {/* Center Desktop / Landscape Primary Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="hidden lg:block yume-glass rounded-full p-1 touch-manipulation"
+          className="yume-nav-desktop hidden lg:block yume-glass rounded-full p-1 touch-manipulation"
         >
           <div ref={navTrackRef} className="relative z-10 inline-flex items-center">
             <span
@@ -110,7 +112,7 @@ export const Header: React.FC<HeaderProps> = ({
               style={{
                 width: indicator.width ? `${indicator.width}px` : undefined,
                 transform: `translate3d(${indicator.left}px, 0, 0)`,
-                opacity: indicator.ready ? 1 : 0,
+                opacity: indicator.ready && indicator.width > 0 ? 1 : 0,
               }}
             />
 
@@ -127,9 +129,9 @@ export const Header: React.FC<HeaderProps> = ({
                     triggerHaptic('selection');
                     onSelectScreen(item.id);
                   }}
-                  className={`relative z-10 whitespace-nowrap shrink-0 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 xl:px-4 rounded-full text-[13px] flex items-center justify-center select-none transition-[color,background-color,transform] duration-150 active:scale-[0.97] yume-glass-focus ${
+                  className={`yume-nav-tab relative z-10 whitespace-nowrap shrink-0 min-h-[36px] [@media(pointer:coarse)]:min-h-[44px] px-3.5 xl:px-4 rounded-full text-[13px] flex items-center justify-center select-none transition-[color,background-color,transform] duration-150 active:scale-[0.97] yume-glass-focus ${
                     isActive
-                      ? `text-[#FF5F1F] font-semibold ${!indicator.ready ? 'bg-white/[0.08]' : ''}`
+                      ? `text-[#FF5F1F] font-semibold ${!indicator.ready || indicator.width === 0 ? 'bg-white/[0.08]' : ''}`
                       : 'text-[#C8C8C8] hover:text-[#F2F2F2] hover:bg-white/[0.04] font-medium'
                   }`}
                   aria-current={isActive ? 'page' : undefined}

@@ -123,7 +123,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const showControlsRef = useRef(showControls);
   const isFullscreenRef = useRef(isFullscreen);
   const lastPointerTypeRef = useRef<string>('mouse');
+  const controlsVisibleOnPointerDownRef = useRef<boolean>(true);
+  const [isTouchInput, setIsTouchInput] = useState<boolean>(false);
   const controlsTimeoutRef = useRef<any>(null);
+
+  const lockLandscapeOrientation = useCallback(() => {
+    const isMobile =
+      window.innerWidth <= 1024 ||
+      window.matchMedia?.('(pointer: coarse)').matches;
+    if (!isMobile) return;
+    try {
+      const lockFn = (window.screen?.orientation as any)?.lock;
+      if (typeof lockFn === 'function') {
+        lockFn.call(window.screen.orientation, 'landscape')?.catch?.(() => {});
+      }
+    } catch {
+      // Ignore orientation lock failures on unsupported browsers (e.g. iOS Safari)
+    }
+  }, []);
 
   useEffect(() => {
     captionsEnabledRef.current = captionsEnabled;
@@ -172,6 +189,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setIsNativeFullscreen(matched);
       if (matched) {
         setIsPseudoFullscreen(false);
+        lockLandscapeOrientation();
       }
     };
 
@@ -181,7 +199,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
     };
-  }, []);
+  }, [lockLandscapeOrientation]);
 
   // Controls auto-hide timer
   const handleUserActivity = useCallback(() => {
@@ -611,18 +629,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const wrapper = wrapperRef.current as any;
     if (!wrapper) return;
 
-    const isMobile =
-      window.innerWidth <= 1024 ||
-      window.matchMedia?.('(pointer: coarse)').matches;
-
-    if (isMobile) {
-      try {
-        (window.screen?.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
-      } catch {
-        // ignore orientation lock failure on iOS / desktop
-      }
-    }
-
     try {
       const req =
         typeof wrapper.requestFullscreen === 'function'
@@ -632,18 +638,32 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           : null;
 
       if (req && typeof req.then === 'function') {
-        req.catch(() => {
-          setIsPseudoFullscreen(true);
-        });
-      } else if (!req && !(document.fullscreenElement || (document as any).webkitFullscreenElement)) {
-        // Fallback fullscreen overlay for browsers without div Fullscreen API (e.g. iPhone Safari/Brave PWA)
+        req
+          .then(() => {
+            lockLandscapeOrientation();
+          })
+          .catch(() => {
+            setIsPseudoFullscreen(true);
+            lockLandscapeOrientation();
+          });
+      } else if (typeof wrapper.webkitRequestFullscreen === 'function') {
+        lockLandscapeOrientation();
+        setTimeout(() => {
+          if (!(document.fullscreenElement || (document as any).webkitFullscreenElement)) {
+            setIsPseudoFullscreen(true);
+          }
+        }, 120);
+      } else {
+        // Fallback fullscreen overlay for browsers without element Fullscreen API (e.g. iPhone Safari/Brave PWA)
         setIsPseudoFullscreen(true);
+        lockLandscapeOrientation();
       }
     } catch {
       setIsPseudoFullscreen(true);
+      lockLandscapeOrientation();
     }
     handleUserActivity();
-  }, [handleUserActivity]);
+  }, [handleUserActivity, lockLandscapeOrientation]);
 
   const toggleFullscreen = useCallback(() => {
     if (isFullscreenRef.current) {
@@ -936,12 +956,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     <div 
       ref={wrapperRef}
       onMouseMove={handleUserActivity}
-      onTouchStart={() => {
-        lastPointerTypeRef.current = 'touch';
-        handleUserActivity();
-      }}
       onPointerDown={(e) => {
-        lastPointerTypeRef.current = e.pointerType || 'mouse';
+        const pType = e.pointerType || 'mouse';
+        lastPointerTypeRef.current = pType;
+        controlsVisibleOnPointerDownRef.current = showControlsRef.current;
+        if (pType === 'touch') {
+          setIsTouchInput(true);
+        }
       }}
       onFocusCapture={handleUserActivity}
       onMouseLeave={handleMouseLeave}
@@ -958,12 +979,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         style={{ pointerEvents: 'none' }}
       />
 
-      {/* 2. Click Shield: mouse clicks toggle play/pause; touch taps reveal/hide HUD cleanly */}
+      {/* 2. Click Shield: mouse clicks toggle play/pause; touch taps toggle HUD cleanly */}
       <div 
         onClick={() => {
           if (showSpeedMenu) setShowSpeedMenu(false);
           if (lastPointerTypeRef.current === 'touch') {
-            if (showControlsRef.current) {
+            if (controlsVisibleOnPointerDownRef.current) {
               setShowControls(false);
               if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
             } else {
@@ -982,10 +1003,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         aria-label="Toggle Playback / Double Click Fullscreen"
       />
 
-      {/* 2b. Touch Center Play/Pause Button (visible only while HUD is active on coarse pointers) */}
+      {/* 2b. Touch Center Play/Pause Button (visible when HUD is open on touch devices) */}
       {isReady && !playbackError && (
         <div
-          className={`hidden [@media(pointer:coarse)]:flex absolute inset-0 z-[15] items-center justify-center pointer-events-none transition-opacity duration-200 ${
+          className={`${isTouchInput ? 'flex' : 'hidden [@media(pointer:coarse)]:flex'} absolute inset-0 z-[15] items-center justify-center pointer-events-none transition-opacity duration-200 ${
             showControls && !centerSplash ? 'opacity-100' : 'opacity-0'
           }`}
         >

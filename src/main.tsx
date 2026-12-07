@@ -5,6 +5,16 @@ import './styles/index.css';
 
 // Register Service Worker for PWA support on Android/Brave
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  let hasReloadedForUpdate = false;
+  const hadControllerOnLoad = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadControllerOnLoad && !hasReloadedForUpdate) {
+      hasReloadedForUpdate = true;
+      window.location.reload();
+    }
+  });
+
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js')

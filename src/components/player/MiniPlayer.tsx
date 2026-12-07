@@ -53,7 +53,7 @@ export const MiniPlayer: React.FC = () => {
     <div
       role="region"
       aria-label="Mini player"
-      className="fixed bottom-[calc(76px+max(env(safe-area-inset-bottom,0px),10px))] lg:bottom-5 left-3 right-3 mx-auto max-w-[420px] sm:max-w-[440px] lg:left-auto lg:right-6 lg:mx-0 lg:w-[390px] z-40 yume-glass yume-glass--dark rounded-2xl p-1.5 flex items-center justify-between gap-2 animate-slide-up overflow-hidden touch-manipulation"
+      className="yume-mini-player fixed bottom-[calc(76px+max(env(safe-area-inset-bottom,0px),10px))] lg:bottom-5 left-3 right-3 mx-auto max-w-[420px] sm:max-w-[440px] lg:left-auto lg:right-6 lg:mx-0 lg:w-[390px] z-40 yume-glass yume-glass--dark rounded-2xl p-1.5 flex items-center justify-between gap-2 animate-slide-up overflow-hidden touch-manipulation"
     >
       {/* Tapping artwork or title expands the full player */}
       <button

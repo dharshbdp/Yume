@@ -60,7 +60,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({ isOpen, onClose, onKey
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div 
-        className="relative w-full max-w-md bg-[#222222] border border-[#333333] rounded-[18px] p-6 shadow-2xl overflow-hidden"
+        className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#222222] border border-[#333333] rounded-[18px] p-5 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

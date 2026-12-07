@@ -207,7 +207,7 @@ export const SubscriptionsScreen: React.FC<SubscriptionsScreenProps> = ({
 
   return (
     <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-safe-nav-player lg:pb-24' : 'pb-safe-nav lg:pb-14'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto yume-safe-x">
         
         {/* SIGNED OUT STATE */}
         {!isAuthenticated || !user ? (

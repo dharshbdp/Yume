@@ -475,7 +475,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="relative w-full h-[calc(100vh-4rem)] md:h-[84vh] max-w-sm sm:max-w-md mx-auto bg-black rounded-[22px] overflow-hidden shadow-2xl flex items-center justify-center select-none"
+      className="yume-shorts-shell relative w-full h-[calc(100dvh-9.5rem)] lg:h-[84dvh] min-h-[280px] max-w-sm sm:max-w-md mx-auto bg-black rounded-[22px] overflow-hidden shadow-2xl flex items-center justify-center select-none"
     >
       {/* 9:16 Video Container with Tap Listener */}
       <div 
@@ -508,153 +508,153 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
             </div>
           </div>
         )}
+      </div>
 
-        {/* Top Control Bar */}
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-30 pointer-events-auto">
-          {onClose && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose();
-              }}
-              className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
-              title="Close Shorts"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
+      {/* Top Control Bar */}
+      <div className="absolute top-3 sm:top-4 left-3 sm:left-4 right-3 sm:right-4 flex items-center justify-between z-30 pointer-events-auto">
+        {onClose && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
+            title="Close Shorts"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
 
-          <div className="ml-auto flex items-center gap-2">
-            {isMuted && (
-              <button
-                onClick={(e) => toggleMute(e)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/20 text-[#F2F2F2] text-xs font-semibold hover:border-[#FF5F1F] transition-all active:scale-95 shadow-lg"
-              >
-                <VolumeX className="w-3.5 h-3.5 text-[#FF5F1F]" />
-                <span>Tap for sound</span>
-              </button>
-            )}
-            <button
-              onClick={(e) => toggleCaptions(e)}
-              className={`p-2.5 rounded-full bg-black/60 backdrop-blur-md hover:bg-black/90 transition-all active:scale-95 ${
-                captionsEnabled ? 'text-[#FF5F1F]' : 'text-[#F2F2F2]'
-              }`}
-              title={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
-              aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
-              aria-pressed={captionsEnabled}
-            >
-              {captionsEnabled ? (
-                <Captions className="w-4 h-4 text-[#FF5F1F]" />
-              ) : (
-                <CaptionsOff className="w-4 h-4 text-[#F2F2F2]" />
-              )}
-            </button>
+        <div className="ml-auto flex items-center gap-2">
+          {isMuted && (
             <button
               onClick={(e) => toggleMute(e)}
-              className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
-              title={isMuted ? 'Unmute' : 'Mute'}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/20 text-[#F2F2F2] text-xs font-semibold hover:border-[#FF5F1F] transition-all active:scale-95 shadow-lg"
             >
-              {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-[#F2F2F2]" />}
+              <VolumeX className="w-3.5 h-3.5 text-[#FF5F1F]" />
+              <span>Tap for sound</span>
             </button>
+          )}
+          <button
+            onClick={(e) => toggleCaptions(e)}
+            className={`p-2.5 rounded-full bg-black/60 backdrop-blur-md hover:bg-black/90 transition-all active:scale-95 ${
+              captionsEnabled ? 'text-[#FF5F1F]' : 'text-[#F2F2F2]'
+            }`}
+            title={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+            aria-label={captionsEnabled ? 'Turn off captions' : 'Turn on captions'}
+            aria-pressed={captionsEnabled}
+          >
+            {captionsEnabled ? (
+              <Captions className="w-4 h-4 text-[#FF5F1F]" />
+            ) : (
+              <CaptionsOff className="w-4 h-4 text-[#F2F2F2]" />
+            )}
+          </button>
+          <button
+            onClick={(e) => toggleMute(e)}
+            className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/90 transition-all active:scale-95"
+            title={isMuted ? 'Unmute' : 'Mute'}
+          >
+            {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-[#F2F2F2]" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Right Action Rail (compacts cleanly when landscape phone height is limited) */}
+      <div className="absolute right-3 bottom-24 [@media(orientation:landscape)_and_(max-height:540px)]:bottom-3 flex flex-col items-center gap-4 [@media(orientation:landscape)_and_(max-height:540px)]:gap-2 z-30 pointer-events-auto">
+        {/* Like Button */}
+        <button
+          onClick={handleLike}
+          className="flex flex-col items-center gap-1 group"
+          title="Like Short"
+        >
+          <div className={`p-3 [@media(orientation:landscape)_and_(max-height:540px)]:p-2 rounded-full backdrop-blur-md transition-all active:scale-90 ${
+            isCurrentLiked 
+              ? 'bg-[#FF5F1F] text-white shadow-lg' 
+              : 'bg-black/60 text-[#F2F2F2] hover:bg-black/80'
+          }`}>
+            <Heart className={`w-5 h-5 ${isCurrentLiked ? 'fill-white stroke-white' : ''}`} />
+          </div>
+          <span className="text-[10px] font-semibold text-[#F2F2F2]">
+            {isCurrentLiked ? 'Liked' : 'Like'}
+          </span>
+        </button>
+
+        {/* Save to Library */}
+        <button
+          onClick={handleSave}
+          className="flex flex-col items-center gap-1 group"
+          title="Save to Library"
+        >
+          <div className={`p-3 [@media(orientation:landscape)_and_(max-height:540px)]:p-2 rounded-full backdrop-blur-md transition-all active:scale-90 ${
+            isCurrentSaved 
+              ? 'bg-[#FF5F1F] text-white shadow-lg' 
+              : 'bg-black/60 text-[#F2F2F2] hover:bg-black/80'
+          }`}>
+            <Bookmark className={`w-5 h-5 ${isCurrentSaved ? 'fill-white stroke-white' : ''}`} />
+          </div>
+          <span className="text-[10px] font-semibold text-[#F2F2F2]">
+            {isCurrentSaved ? 'Saved' : 'Save'}
+          </span>
+        </button>
+
+        {/* Share Button */}
+        <button
+          onClick={handleShare}
+          className="flex flex-col items-center gap-1 group"
+          title="Share Short"
+        >
+          <div className="p-3 [@media(orientation:landscape)_and_(max-height:540px)]:p-2 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/80 transition-all active:scale-90">
+            <Share2 className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] font-semibold text-[#F2F2F2]">Share</span>
+        </button>
+
+        {/* Vertical Reel Steppers (Desktop, Tablet & Landscape) */}
+        <div className="hidden sm:flex flex-col items-center gap-1 pt-1">
+          <button
+            onClick={handlePrev}
+            disabled={currentIndex === 0}
+            className="p-2 rounded-full bg-black/50 text-[#F2F2F2] hover:bg-black/80 disabled:opacity-30 transition-all"
+            title="Previous Short (Up Arrow)"
+          >
+            <ChevronUp className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handleNext}
+            disabled={currentIndex === shorts.length - 1}
+            className="p-2 rounded-full bg-black/50 text-[#F2F2F2] hover:bg-black/80 disabled:opacity-30 transition-all"
+            title="Next Short (Down Arrow)"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom Metadata Overlay */}
+      <div className="absolute bottom-5 sm:bottom-6 left-4 right-16 [@media(orientation:landscape)_and_(max-height:540px)]:max-w-[180px] z-20 pointer-events-auto">
+        {/* Channel Info */}
+        <div className="flex items-center gap-2 mb-2">
+          <div className="w-8 h-8 rounded-full bg-[#FF5F1F]/20 border border-[#FF5F1F]/40 flex items-center justify-center text-[#FF5F1F] font-bold text-xs shrink-0">
+            {currentShort.channelTitle.charAt(0)}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#F2F2F2] truncate">
+              {currentShort.channelTitle}
+            </p>
           </div>
         </div>
 
-        {/* Right Action Rail */}
-        <div className="absolute right-3 bottom-24 flex flex-col items-center gap-4 z-30 pointer-events-auto">
-          {/* Like Button */}
-          <button
-            onClick={handleLike}
-            className="flex flex-col items-center gap-1 group"
-            title="Like Short"
-          >
-            <div className={`p-3 rounded-full backdrop-blur-md transition-all active:scale-90 ${
-              isCurrentLiked 
-                ? 'bg-[#FF5F1F] text-white shadow-lg' 
-                : 'bg-black/60 text-[#F2F2F2] hover:bg-black/80'
-            }`}>
-              <Heart className={`w-5 h-5 ${isCurrentLiked ? 'fill-white stroke-white' : ''}`} />
-            </div>
-            <span className="text-[10px] font-semibold text-[#F2F2F2]">
-              {isCurrentLiked ? 'Liked' : 'Like'}
-            </span>
-          </button>
+        {/* Title */}
+        <h3 className="text-xs sm:text-sm font-medium text-[#F2F2F2] line-clamp-2 leading-snug drop-shadow-md">
+          {currentShort.title}
+        </h3>
 
-          {/* Save to Library */}
-          <button
-            onClick={handleSave}
-            className="flex flex-col items-center gap-1 group"
-            title="Save to Library"
-          >
-            <div className={`p-3 rounded-full backdrop-blur-md transition-all active:scale-90 ${
-              isCurrentSaved 
-                ? 'bg-[#FF5F1F] text-white shadow-lg' 
-                : 'bg-black/60 text-[#F2F2F2] hover:bg-black/80'
-            }`}>
-              <Bookmark className={`w-5 h-5 ${isCurrentSaved ? 'fill-white stroke-white' : ''}`} />
-            </div>
-            <span className="text-[10px] font-semibold text-[#F2F2F2]">
-              {isCurrentSaved ? 'Saved' : 'Save'}
-            </span>
-          </button>
-
-          {/* Share Button */}
-          <button
-            onClick={handleShare}
-            className="flex flex-col items-center gap-1 group"
-            title="Share Short"
-          >
-            <div className="p-3 rounded-full bg-black/60 backdrop-blur-md text-[#F2F2F2] hover:bg-black/80 transition-all active:scale-90">
-              <Share2 className="w-5 h-5" />
-            </div>
-            <span className="text-[10px] font-semibold text-[#F2F2F2]">Share</span>
-          </button>
-
-          {/* Vertical Reel Steppers (Desktop & Tablet) */}
-          <div className="hidden sm:flex flex-col items-center gap-1 pt-2">
-            <button
-              onClick={handlePrev}
-              disabled={currentIndex === 0}
-              className="p-2 rounded-full bg-black/50 text-[#F2F2F2] hover:bg-black/80 disabled:opacity-30 transition-all"
-              title="Previous Short (Up Arrow)"
-            >
-              <ChevronUp className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleNext}
-              disabled={currentIndex === shorts.length - 1}
-              className="p-2 rounded-full bg-black/50 text-[#F2F2F2] hover:bg-black/80 disabled:opacity-30 transition-all"
-              title="Next Short (Down Arrow)"
-            >
-              <ChevronDown className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom Metadata Overlay */}
-        <div className="absolute bottom-6 left-4 right-16 z-20 pointer-events-auto">
-          {/* Channel Info */}
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-8 h-8 rounded-full bg-[#FF5F1F]/20 border border-[#FF5F1F]/40 flex items-center justify-center text-[#FF5F1F] font-bold text-xs shrink-0">
-              {currentShort.channelTitle.charAt(0)}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#F2F2F2] truncate">
-                {currentShort.channelTitle}
-              </p>
-            </div>
-          </div>
-
-          {/* Title */}
-          <h3 className="text-xs sm:text-sm font-medium text-[#F2F2F2] line-clamp-2 leading-snug drop-shadow-md">
-            {currentShort.title}
-          </h3>
-
-          {/* Reel Indicator Bar */}
-          <div className="flex items-center gap-1.5 mt-3">
-            <span className="text-[10px] font-semibold text-[#FF5F1F] tracking-wider uppercase">
-              Shorts {currentIndex + 1} of {shorts.length}
-            </span>
-          </div>
+        {/* Reel Indicator Bar */}
+        <div className="flex items-center gap-1.5 mt-2 sm:mt-3">
+          <span className="text-[10px] font-semibold text-[#FF5F1F] tracking-wider uppercase">
+            Shorts {currentIndex + 1} of {shorts.length}
+          </span>
         </div>
       </div>
     </div>

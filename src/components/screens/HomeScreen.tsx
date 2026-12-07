@@ -321,7 +321,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
         }}
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto yume-safe-x">
         {/* Quiet Feed Status & Compact Utility Menu */}
         <div className="pt-2.5 pb-1 flex items-center justify-between gap-3 text-[13px] text-[#9E9E9E]">
           <div className="flex items-center gap-2 font-medium min-w-0">
@@ -692,7 +692,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onShowToast }) => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-xl max-h-[85vh] bg-[#1e1e1e] border border-[#333333] rounded-t-[24px] sm:rounded-[20px] shadow-2xl flex flex-col overflow-hidden"
+            className="w-full sm:max-w-xl max-h-[88dvh] bg-[#1e1e1e] border border-[#333333] rounded-t-[24px] sm:rounded-[20px] shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Modal Header */}
             <div className="px-5 py-4 border-b border-[#2e2e2e] flex items-center justify-between">

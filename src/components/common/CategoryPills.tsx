@@ -48,12 +48,12 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   return (
     <div className="w-full border-b border-[#242424] bg-[#191919]">
       {/* Aligned cleanly to the exact centered container and gutters as Header & Shelves */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto yume-safe-x">
         <div
           ref={containerRef}
           role="tablist"
           aria-label="Video categories"
-          className="w-full overflow-x-auto no-scrollbar py-2 overscroll-x-contain"
+          className="yume-category-strip w-full overflow-x-auto no-scrollbar py-2 overscroll-x-contain"
           style={{
             WebkitOverflowScrolling: 'touch',
             overscrollBehaviorX: 'contain',
@@ -73,7 +73,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
                     triggerHaptic('selection');
                     onSelectCategory(category);
                   }}
-                  className={`px-3.5 rounded-full text-[13px] whitespace-nowrap h-[44px] lg:h-[34px] [@media(pointer:coarse)]:h-[44px] flex items-center justify-center border transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] yume-glass-focus ${
+                  className={`yume-category-chip px-3.5 rounded-full text-[13px] whitespace-nowrap h-[44px] lg:h-[34px] [@media(pointer:coarse)]:h-[44px] flex items-center justify-center border transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] yume-glass-focus ${
                     isSelected
                       ? 'bg-[#FF5F1F] border-[#FF5F1F] text-white font-semibold'
                       : 'bg-[#1E1E1E] border-[#272727] text-[#A8A8A8] hover:bg-[#262626] hover:border-[#333333] hover:text-[#F2F2F2] font-medium'

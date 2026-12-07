@@ -116,7 +116,7 @@ export const ShortsScreen: React.FC<ShortsScreenProps> = ({ onShowToast }) => {
   }
 
   return (
-    <div className="w-full min-h-[calc(100vh-4rem)] md:py-4 px-2 sm:px-4">
+    <div className="w-full min-h-[calc(100dvh-3.5rem)] sm:min-h-[calc(100dvh-4rem)] yume-safe-x py-2 md:py-4 flex items-center justify-center">
       <ShortsPlayer
         shorts={shorts}
         onShowToast={onShowToast}

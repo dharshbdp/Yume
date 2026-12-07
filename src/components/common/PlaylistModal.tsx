@@ -70,7 +70,7 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in">
       <div 
-        className="w-full sm:max-w-2xl bg-[#191919] border-t sm:border border-[#333333] rounded-t-[20px] sm:rounded-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-slide-up pb-[env(safe-area-inset-bottom,0px)]"
+        className="w-full sm:max-w-2xl bg-[#191919] border-t sm:border border-[#333333] rounded-t-[20px] sm:rounded-2xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden animate-slide-up pb-[env(safe-area-inset-bottom,0px)]"
       >
         {/* Playlist Header */}
         <div className="p-4 sm:p-5 border-b border-[#292929] flex items-start gap-4 relative">

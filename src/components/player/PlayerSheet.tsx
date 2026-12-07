@@ -372,7 +372,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
 
   // Video info and action section
   const renderVideoMetadata = () => (
-    <div className="px-3.5 sm:px-4 lg:px-0 space-y-3.5">
+    <div className="pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] lg:px-0 space-y-3.5">
       <div>
         <h1 className="text-[15px] sm:text-xl font-semibold text-[#F2F2F2] leading-snug">
           {videoDetails?.title || currentVideo.title}
@@ -639,7 +639,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
     }
 
     return (
-      <div className="px-3.5 sm:px-4 lg:px-0 pt-5 lg:pt-0">
+      <div className="pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] lg:px-0 pt-5 lg:pt-0">
         <div className="flex items-center gap-1.5 mb-2.5">
           <Sparkles className="w-3.5 h-3.5 text-[#FF5F1F]" />
           <h3 className="text-xs sm:text-sm font-semibold text-[#F2F2F2] tracking-wider uppercase">
@@ -703,9 +703,9 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
 
   return (
     <div 
-      className={`fixed inset-0 z-50 bg-[#191919] flex flex-col overflow-hidden transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+      className={`fixed inset-0 ${isVideoFullscreen ? 'z-[120]' : 'z-50'} bg-[#191919] flex flex-col overflow-hidden transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
         isPlayerOpen 
-          ? `${isVideoFullscreen ? '[transform:none]' : 'translate-y-0'} opacity-100 pointer-events-auto`
+          ? '[transform:none] opacity-100 pointer-events-auto'
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
       style={{
@@ -744,7 +744,7 @@ export const PlayerSheet: React.FC<PlayerSheetProps> = ({ onShowToast }) => {
       )}
 
       {/* Main Content: Responsive layout with Theater Mode & Mobile Landscape Support */}
-      <div className="flex-1 overflow-y-auto overscroll-contain w-full">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full">
         {isTheaterMode ? (
           /* THEATER MODE LAYOUT: Full-width cinema player on top with strictly bounded 16:9 aspect ratio */
           <div className="w-full pb-36 sm:pb-28">

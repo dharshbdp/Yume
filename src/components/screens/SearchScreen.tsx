@@ -217,10 +217,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
     <div
       className={`min-h-screen relative w-full ${hasMiniPlayer ? 'pb-safe-nav-player lg:pb-24' : 'pb-safe-nav lg:pb-14'}`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto yume-safe-x">
         
-        {/* Sticky Floating Search Bar (clears Header height) */}
-        <div className="sticky top-[56px] sm:top-[64px] z-20 pt-2 pb-2.5 bg-[#191919]/92 backdrop-blur-md">
+        {/* Sticky Floating Search Bar (clears Header height in both portrait and landscape) */}
+        <div className="yume-sticky-search sticky top-[56px] sm:top-[64px] z-20 pt-2 pb-2.5 bg-[#191919]/92 backdrop-blur-md">
           <form onSubmit={handleSubmit} className="relative flex items-center gap-2 max-w-7xl mx-auto">
             <div className="relative flex-1 yume-glass yume-glass--dark rounded-full flex items-center min-h-[46px]">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#D0D0D0] z-10 pointer-events-none" />
@@ -445,7 +445,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
           onClick={() => setIsBottomSheetOpen(false)}
         >
           <div 
-            className="w-full max-w-md mx-auto bg-[#222222] border-t border-[#333333] rounded-t-[22px] p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-2xl animate-slide-up"
+            className="w-full max-w-md mx-auto max-h-[90dvh] flex flex-col bg-[#222222] border-t border-[#333333] rounded-t-[22px] p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-2xl animate-slide-up overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Sheet Handle */}
@@ -466,7 +466,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onShowToast }) => {
             </div>
 
             {/* Sheet Scrollable Body */}
-            <div className="py-3 max-h-[70vh] overflow-y-auto space-y-5 pr-1">
+            <div className="py-3 flex-1 overflow-y-auto space-y-5 pr-1">
               
               {/* 1. Content Type Filter */}
               <div>

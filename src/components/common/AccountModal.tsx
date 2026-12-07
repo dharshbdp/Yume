@@ -114,7 +114,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       {/* Popover / Sheet Container */}
       <div
         ref={dropdownRef}
-        className="w-full sm:w-[390px] bg-[#191919] border-t sm:border border-[#333333] rounded-t-[22px] sm:rounded-2xl max-h-[88vh] sm:max-h-[82vh] flex flex-col shadow-2xl overflow-hidden animate-slide-up sm:animate-fade-in pb-[env(safe-area-inset-bottom,0px)]"
+        className="w-full sm:w-[390px] bg-[#191919] border-t sm:border border-[#333333] rounded-t-[22px] sm:rounded-2xl max-h-[90dvh] sm:max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden animate-slide-up sm:animate-fade-in pb-[env(safe-area-inset-bottom,0px)]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#292929]">
@@ -432,7 +432,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         {/* Confirmation Modal for Removing Account */}
         {accountToRemove && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
-            <div className="bg-[#222222] border border-[#333333] rounded-2xl p-5 max-w-xs w-full shadow-2xl space-y-3">
+            <div className="bg-[#222222] border border-[#333333] rounded-2xl p-5 max-w-xs w-full max-h-[90dvh] overflow-y-auto shadow-2xl space-y-3">
               <div className="flex items-center gap-3">
                 {accountToRemove.avatarUrl ? (
                   <img

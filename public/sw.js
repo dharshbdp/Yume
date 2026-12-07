@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yume-v2';
+const CACHE_NAME = 'yume-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -54,24 +54,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First for HTML navigations so new Vercel deployments appear immediately on reload
+  // Network-First for HTML navigations and Web App Manifest so updates & orientation settings apply immediately
   if (
     event.request.mode === 'navigate' ||
     url.pathname === '/' ||
-    url.pathname === '/index.html'
+    url.pathname === '/index.html' ||
+    url.pathname === '/manifest.json'
   ) {
+    const cacheKey = url.pathname === '/manifest.json' ? '/manifest.json' : '/index.html';
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
-              cache.put('/index.html', responseToCache);
+              cache.put(cacheKey, responseToCache);
             });
           }
           return networkResponse;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(cacheKey))
     );
     return;
   }

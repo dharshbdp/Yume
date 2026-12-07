@@ -17,7 +17,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentScreen, onSelectScr
   return (
     <nav
       aria-label="Primary navigation"
-      className="lg:hidden fixed bottom-[max(env(safe-area-inset-bottom,0px),10px)] left-3 right-3 mx-auto max-w-[420px] z-40 yume-glass rounded-full p-1.5 touch-manipulation"
+      className="yume-nav-mobile lg:hidden fixed bottom-[max(env(safe-area-inset-bottom,0px),10px)] left-3 right-3 mx-auto max-w-[420px] z-40 yume-glass rounded-full p-1.5 touch-manipulation"
     >
       <div className="relative z-10 grid grid-cols-5 items-center">
         {/* Single rounded selection capsule that slides immediately to the active item */}

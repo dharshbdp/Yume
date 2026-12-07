@@ -167,7 +167,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
 
   return (
     <div className={`min-h-screen relative w-full pt-4 ${hasMiniPlayer ? 'pb-safe-nav-player lg:pb-24' : 'pb-safe-nav lg:pb-14'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto yume-safe-x">
         
         {/* Navigation Tabs Bar (Liquid Glass Capsules) */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-3">
@@ -278,7 +278,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         {/* Confirmation Modal for Clearing History */}
         {showClearConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-            <div className="bg-[#222222] border border-[#333333] rounded-2xl p-5 max-w-xs w-full shadow-2xl">
+            <div className="bg-[#222222] border border-[#333333] rounded-2xl p-5 max-w-xs w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
               <h4 className="text-sm font-semibold text-[#F2F2F2] mb-2">Clear Watch History?</h4>
               <p className="text-xs text-[#A0A0A0] leading-relaxed mb-4">
                 This will remove all {history.length} video records stored on this device.
@@ -907,7 +907,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             onClick={() => setIsCreatePlaylistOpen(false)}
           >
             <div 
-              className="w-full max-w-sm bg-[#222222] border border-[#333333] rounded-[20px] p-5 shadow-2xl animate-scale-in"
+              className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[#222222] border border-[#333333] rounded-[20px] p-5 shadow-2xl animate-scale-in"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-3 border-b border-[#2e2e2e]">
@@ -986,7 +986,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             onClick={() => setSelectedLocalPlaylist(null)}
           >
             <div
-              className="w-full max-w-2xl max-h-[85vh] bg-[#1c1c1c] border border-[#333333] rounded-[24px] shadow-2xl flex flex-col overflow-hidden animate-scale-in"
+              className="w-full max-w-2xl max-h-[88dvh] bg-[#1c1c1c] border border-[#333333] rounded-[24px] shadow-2xl flex flex-col overflow-hidden animate-scale-in"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}

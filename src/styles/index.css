@@ -73,6 +73,26 @@ body {
   padding-bottom: calc(164px + max(env(safe-area-inset-bottom, 0px), 12px));
 }
 
+/* Shared container horizontal padding matching responsive edges + notch safe areas in landscape */
+.yume-safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .yume-safe-x {
+    padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .yume-safe-x {
+    padding-left: max(2rem, env(safe-area-inset-left, 0px));
+    padding-right: max(2rem, env(safe-area-inset-right, 0px));
+  }
+}
+
 /* -------------------------------------------------------------------------
    Shared Liquid Glass Material System (single source of truth)
    Animations and interactive states stay strictly on transform & opacity.
@@ -247,6 +267,69 @@ body {
       height: 100% !important;
       max-width: calc((100dvh - 48px) * 16 / 9);
       margin-inline: auto;
+    }
+
+    .yume-header-inner {
+      height: 48px !important;
+    }
+
+    .yume-category-strip {
+      padding-top: 6px !important;
+      padding-bottom: 6px !important;
+    }
+
+    .yume-category-chip {
+      height: 36px !important;
+    }
+
+    .yume-sticky-search {
+      top: 48px !important;
+    }
+  }
+
+  /* Compact header navigation & full landscape space on rotated phones (640px+ wide) */
+  @media (orientation: landscape) and (min-width: 640px) and (max-height: 540px) {
+    .yume-nav-desktop {
+      display: block !important;
+    }
+
+    .yume-nav-tab {
+      padding-left: 0.65rem !important;
+      padding-right: 0.65rem !important;
+      min-height: 32px !important;
+      font-size: 12.5px !important;
+    }
+
+    .yume-brand-badge {
+      display: none !important;
+    }
+
+    .yume-nav-mobile {
+      display: none !important;
+    }
+
+    .pb-safe-nav {
+      padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    .pb-safe-nav-player {
+      padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    .yume-mini-player {
+      left: auto !important;
+      right: max(12px, env(safe-area-inset-right, 0px)) !important;
+      bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+      width: 320px !important;
+      max-width: calc(100vw - 24px) !important;
+      margin: 0 !important;
+    }
+
+    .yume-shorts-shell {
+      height: calc(100dvh - 60px) !important;
+      max-height: calc(100dvh - 60px) !important;
+      max-width: 580px !important;
+      width: 100% !important;
     }
   }
 }
